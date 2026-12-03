@@ -52,6 +52,8 @@ export function WrappSection({ status, settings, receipts }: { status: Status; s
           ...f,
           receiptBookId: has(f.receiptBookId, "11.1") ? f.receiptBookId : (r.billingBooks.find((b) => b.invoiceTypeCode === "11.1")?.id ?? null),
           creditBookId: has(f.creditBookId, "11.4") ? f.creditBookId : (r.billingBooks.find((b) => b.invoiceTypeCode === "11.4")?.id ?? null),
+          // Τιμολόγια: μένει το επιλεγμένο αν υπάρχει ακόμη· δεν προτείνεται αυτόματα (1.1 ή 2.1 το αποφασίζει ο λογιστής).
+          ...(f.invoiceBookId && !r.billingBooks.some((b) => b.id === f.invoiceBookId && (b.invoiceTypeCode === "1.1" || b.invoiceTypeCode === "2.1")) ? { invoiceBookId: null, invoiceType: null } : {}),
           branchId: f.branchId && r.branches.some((b) => b.id === f.branchId) ? f.branchId : r.branches.length === 1 ? r.branches[0].id : null,
         }));
       },
@@ -185,6 +187,29 @@ export function WrappSection({ status, settings, receipts }: { status: Status; s
               ))}
             </select>
           </label>
+          <label className="block">
+            <span className="label">Βιβλίο τιμολογίων σε επιχειρήσεις (1.1 Πώλησης ή 2.1 Παροχής Υπηρεσιών)</span>
+            <select
+              className="input"
+              value={form.invoiceBookId ?? ""}
+              onChange={(e) => {
+                const b = check?.billingBooks.find((x) => x.id === e.target.value);
+                setForm({ ...form, invoiceBookId: b?.id ?? null, invoiceType: b ? (b.invoiceTypeCode as "1.1" | "2.1") : null });
+              }}
+              disabled={!check}
+              data-testid="wrapp-book-invoice"
+            >
+              <option value="">{form.invoiceBookId && !check ? `Αποθηκευμένο (${form.invoiceType})` : "— Χωρίς τιμολόγια —"}</option>
+              {[...books("1.1"), ...books("2.1")].map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.invoiceTypeCode} · {b.series} · {b.name}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-ink-3">
+              Με βιβλίο τιμολογίων, το ταμείο δείχνει «Τιμολόγιο (με ΑΦΜ)» στην πληρωμή. Ποιο από τα δύο εκδίδει η εστίαση σε επιχειρήσεις το αποφασίζει ο λογιστής· αν λείπει, φτιάξ&apos; το στη Wrapp.
+            </span>
+          </label>
           {(check?.branches.length ?? 0) > 0 && (
             <label className="block">
               <span className="label">Υποκατάστημα</span>
@@ -203,7 +228,7 @@ export function WrappSection({ status, settings, receipts }: { status: Status; s
             <select className="input" value={form.classificationCategory} onChange={(e) => setForm({ ...form, classificationCategory: e.target.value as WrappSettings["classificationCategory"] })}>
               {Object.entries(CATEGORY_LABEL).map(([k, v]) => (
                 <option key={k} value={k}>
-                  {v} · E3_561_003
+                  {v} · E3_561_003 (τιμολόγια: E3_561_001)
                 </option>
               ))}
             </select>
@@ -227,7 +252,7 @@ export function WrappSection({ status, settings, receipts }: { status: Status; s
 
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold">Τελευταίες αποδείξεις</span>
+            <span className="font-semibold">Τελευταίες αποδείξεις και τιμολόγια</span>
             {failed > 0 && (
               <button type="button" className="btn-secondary btn-sm" disabled={pending} onClick={() => run(() => retryReceiptsAction(), { onSuccess: (r) => setError(r.tried ? null : "Τίποτα για επανάληψη") })}>
                 Επανάληψη ({failed})
@@ -252,7 +277,10 @@ export function WrappSection({ status, settings, receipts }: { status: Status; s
                   <tr key={r.id}>
                     <td className="num whitespace-nowrap">{fmtDateTime(r.createdAt)}</td>
                     <td>{r.registerName ?? "—"}</td>
-                    <td className="num">{r.series || r.number ? `${r.series ?? ""} ${r.number ?? ""}`.trim() : "—"}</td>
+                    <td className="num">
+                      {r.series || r.number ? `${r.series ?? ""} ${r.number ?? ""}`.trim() : "—"}
+                      {r.buyer && <div className="text-xs text-ink-2 whitespace-normal">Τιμολόγιο {r.docType} · {r.buyer}</div>}
+                    </td>
                     <td className="text-right num">{r.totalCents !== null ? formatEuro(r.totalCents) : "—"}</td>
                     <td>
                       <Badge tone={STATUS[r.status]?.tone ?? "neutral"}>{STATUS[r.status]?.label ?? r.status}</Badge>

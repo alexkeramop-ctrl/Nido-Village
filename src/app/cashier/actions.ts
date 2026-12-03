@@ -1,4 +1,5 @@
 "use server";
+import { upsertInvoiceParty, type InvoiceParty, type InvoicePartyInput } from "@/server/services/invoice-parties";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { requireRole } from "@/server/auth";
@@ -146,6 +147,7 @@ export async function quickSaleAction(input: QuickSaleInput): Promise<ActionResu
         expectedTotalCents: Number.isInteger(input?.expectedTotalCents) && Number(input.expectedTotalCents) >= 0 ? Number(input.expectedTotalCents) : null,
         customerId: posInt(input?.customerId) || null,
         redeemReward: input?.redeemReward === true,
+        invoicePartyId: posInt(input?.invoicePartyId) || null,
       },
       user,
       { deferFiscal: true },
@@ -209,9 +211,29 @@ export async function payOrderAtTillAction(input: PayOrderInput): Promise<Action
         buzzerNo: cleanBuzzer(input?.buzzerNo),
         discount: cleanDiscount(input?.discount),
         tender: cleanTender(input?.tender),
+        invoicePartyId: posInt(input?.invoicePartyId) || null,
       },
       user,
       { deferFiscal: true },
+    );
+  });
+}
+
+/** Πελάτης τιμολογίου (επιχείρηση με ΑΦΜ): αποθήκευση από το ταμείο. */
+export async function saveInvoicePartyTillAction(input: InvoicePartyInput): Promise<ActionResult<InvoiceParty>> {
+  return run(async () => {
+    const user = await requireRole(...ROLES);
+    return upsertInvoiceParty(
+      {
+        vat: String(input?.vat ?? ""),
+        name: String(input?.name ?? ""),
+        street: String(input?.street ?? ""),
+        number: String(input?.number ?? ""),
+        city: String(input?.city ?? ""),
+        postalCode: String(input?.postalCode ?? ""),
+        email: input?.email ? String(input.email) : null,
+      },
+      user.id,
     );
   });
 }

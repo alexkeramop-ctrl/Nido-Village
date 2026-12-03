@@ -19,6 +19,8 @@ import { rewardLineIndex } from "@/lib/loyalty";
 import type { CustomerCard } from "@/server/services/customers";
 import { OrdersSheet } from "./pending-list";
 import { PayPanel } from "./pay-panel";
+import { InvoiceChoice } from "./invoice-panel";
+import type { InvoiceParty } from "@/server/services/invoice-parties";
 import { CloseShiftModal, ShiftReport } from "./shift-panels";
 import { QrAreasPicker, qrSummary, type QrArea, type QrChoice } from "./qr-areas";
 
@@ -114,6 +116,8 @@ export function TillScreen({
   const [infoProduct, setInfoProduct] = useState<MenuProduct | null>(null);
   /** Ο πελάτης της κάρτας σε αυτή την πώληση, και αν εξαργυρώνει δώρο. */
   const [customer, setCustomer] = useState<CustomerCard | null>(null);
+  /** Τιμολόγιο αντί για απόδειξη (επιχείρηση με ΑΦΜ). */
+  const [invoiceParty, setInvoiceParty] = useState<InvoiceParty | null>(null);
   const [redeem, setRedeem] = useState(false);
   const [pickerOpen, setPickerOpen] = useState<"pick" | "edit" | null>(null);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
@@ -259,6 +263,7 @@ export function TillScreen({
     setBuzzer("");
     setCustomerName("");
     setCustomer(null);
+    setInvoiceParty(null);
     setRedeem(false);
     setDiscount(null);
     setPayRef(null);
@@ -302,6 +307,7 @@ export function TillScreen({
         expectedTotalCents: total,
         customerId: customer?.id ?? null,
         redeemReward: rewardIdx !== null,
+        invoicePartyId: invoiceParty?.id ?? null,
       });
       if (!r.ok) {
         toast(r.error, "danger");
@@ -574,6 +580,17 @@ export function TillScreen({
                       {discountCents > 0 ? "Αλλαγή έκπτωσης" : "Έκπτωση"}
                     </button>
                   )}
+                  <InvoiceChoice
+                    type={snap.fiscal.invoices}
+                    party={invoiceParty}
+                    totalCents={total}
+                    disabled={pending}
+                    onChange={(p) => {
+                      // Άλλο παραστατικό = νέα πώληση (νέο κλειδί), ώστε μια επανάληψη να μην επιστρέψει την παλιά απόδειξη.
+                      setInvoiceParty(p);
+                      setPayRef(newClientRef());
+                    }}
+                  />
                 </div>
               </PayPanel>
             </div>
@@ -871,7 +888,7 @@ export function TillScreen({
           onClose={() => setOrdersOpen(false)}
           onChanged={() => void refresh()}
           onError={(m) => toast(m, "danger")}
-          payOpts={{ singleMethod: snap.fiscal.on, irisQrUrl }}
+          payOpts={{ singleMethod: snap.fiscal.on, irisQrUrl, invoiceType: snap.fiscal.invoices }}
           onPaid={(sale) => {
             setSnap((s) => ({ ...s, pending: s.pending.filter((p) => p.sessionId !== sale.sessionId), shift: s.shift ? withSale(s.shift, sale) : s.shift }));
             setOrdersOpen(false);

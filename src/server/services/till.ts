@@ -17,7 +17,8 @@ import { enqueueMany } from "@/server/printing/queue";
 import { buzzerSlip, deliverySlip, entryTicket } from "@/server/printing/templates";
 import { getSettings } from "./settings";
 import { closeSessionTx, computeTotals, insertPaymentsTx, issueReceiptForSession, lineTotalCents, retryReceiptsAndPrint } from "./billing";
-import { fiscalActive, openReceiptAlerts } from "./fiscal";
+import { fiscalActive, getWrappSettings, invoicesActive, openReceiptAlerts } from "./fiscal";
+import { getInvoiceParty, touchInvoiceParty, type InvoiceParty } from "./invoice-parties";
 import { TILL_TYPE_LABEL, loadRoundContext, recordOrderSlip, resolveLines, sendRoundTx, type CartLine, type ResolvedLine } from "./ordering";
 import { getLoyaltySettings, recordPurchaseTx, redeemRewardTx, rewardCategoryIds } from "./customers";
 import { rewardLineIndex } from "@/lib/loyalty";
@@ -45,6 +46,8 @@ export type QuickSaleInput = {
   customerId?: number | null;
   /** Εξαργύρωση δώρου κάρτας: το ακριβότερο επιλέξιμο τεμάχιο γίνεται δωρεάν (−Ν σφραγίδες). */
   redeemReward?: boolean;
+  /** Τιμολόγιο αντί για απόδειξη: ο αγοραστής (επιχείρηση με ΑΦΜ). */
+  invoicePartyId?: number | null;
 };
 
 export type LoyaltyResult = { customerName: string; stamped: boolean; stamps: number; stampsForReward: number; rewardRedeemed: boolean };
@@ -159,6 +162,22 @@ async function assertSingleMethodIfFiscal(db: DbLike, payments: { method: string
     throw new Error("Με τις αποδείξεις myDATA (Wrapp) γίνεται ένας τρόπος πληρωμής ανά απόδειξη: πληρώστε όλο το ποσό με μετρητά, κάρτα ή IRIS.");
 }
 
+/** Ο αγοραστής για τιμολόγιο: μόνο με ενεργή Wrapp και βιβλίο τιμολογίων (αλλιώς θα έβγαινε απόδειξη, που δεν αλλάζει μετά). */
+async function invoicePartyFor(db: DbLike, id: number | null | undefined): Promise<InvoiceParty | null> {
+  if (id == null) return null;
+  if (!(await invoicesActive(db))) {
+    const s = await getWrappSettings(db);
+    throw new Error(
+      s.enabled
+        ? "Δεν έχει οριστεί βιβλίο τιμολογίων στη Wrapp (Διαχείριση → Ρυθμίσεις → Wrapp). Χωρίς αυτό βγαίνει μόνο απόδειξη."
+        : "Τα τιμολόγια βγαίνουν μόνο με ενεργή σύνδεση Wrapp (Διαχείριση → Ρυθμίσεις → Wrapp).",
+    );
+  }
+  const party = await getInvoiceParty(Number(id));
+  if (!party) throw new Error("Δεν βρέθηκε ο πελάτης του τιμολογίου. Διάλεξέ τον ξανά.");
+  return party;
+}
+
 /** Εργασίες μετά το commit (φορολογικά). Με defer τρέχουν μετά την απάντηση ώστε το ταμείο να μην περιμένει. */
 function afterCommit(task: () => Promise<void>, defer: boolean): Promise<void> {
   const safe = () => task().catch((e) => console.error("[nido] μετά την πώληση:", e));
@@ -215,6 +234,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
   }
   const plan = planTender(totals.totalCents, input.tender);
   await assertSingleMethodIfFiscal(db, plan.payments);
+  const party = await invoicePartyFor(db, input.invoicePartyId);
   const now = new Date();
 
   let loyalty: LoyaltyResult | null = null;
@@ -238,6 +258,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
           customerName: customerName ?? customer?.name ?? null,
           customerPhone: customer?.phone ?? null,
           customerId: customer?.id ?? null,
+          invoicePartyId: party?.id ?? null,
           buzzerNo,
           clientRef,
           status: "closed",
@@ -292,7 +313,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
           action: "quick_sale",
           entity: "table_session",
           entityId: session.id,
-          details: { cashSessionId: shift.id, registerId: shift.registerId, totalCents: totals.totalCents, buzzerNo, items: resolved.length },
+          details: { cashSessionId: shift.id, registerId: shift.registerId, totalCents: totals.totalCents, buzzerNo, items: resolved.length, ...(party ? { invoiceTo: party.vat } : {}) },
         },
         ...(totals.discountCents
           ? [{ employeeId: employee.id, action: "discount", entity: "table_session", entityId: session.id, details: { discountCents: totals.discountCents, reason } }]
@@ -312,6 +333,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
 
   const { sessionId, orderId, tableName, fiscalLines } = done;
   await afterCommit(async () => {
+    if (party) await touchInvoiceParty(party.id);
     await recordOrderSlip({ sessionId, orderId, tableName, employeeName: employee.name, lines: fiscalLines, issuedAt: now });
     await issueReceiptForSession(sessionId, employee.id);
     await retryReceiptsAndPrint(2);
@@ -484,6 +506,8 @@ export type PayOrderInput = {
   discount?: SaleDiscount | null;
   /** Τα μέρη πρέπει να αθροίζουν ακριβώς στο υπόλοιπο του λογαριασμού. */
   tender: TenderInput;
+  /** Τιμολόγιο αντί για απόδειξη: ο αγοραστής (επιχείρηση με ΑΦΜ). */
+  invoicePartyId?: number | null;
 };
 
 /**
@@ -493,6 +517,7 @@ export type PayOrderInput = {
 export async function payOrderAtTill(input: PayOrderInput, employee: TillEmployee, opts: { deferFiscal?: boolean } = {}): Promise<SaleResult> {
   const db = await getDb();
   const buzzerNo = normalizeBuzzer(input.buzzerNo);
+  const party = await invoicePartyFor(db, input.invoicePartyId);
   const now = new Date();
   const result = await db.transaction(async (tx) => {
     const shift = await lockOpenShiftTx(tx, input.cashSessionId);
@@ -533,10 +558,11 @@ export async function payOrderAtTill(input: PayOrderInput, employee: TillEmploye
 
     const newBuzzer = buzzerNo !== null && buzzerNo !== s.buzzerNo;
     if (newBuzzer) await claimBuzzerTx(tx, buzzerNo, s.id, now);
-    if (newBuzzer || discountChanged) {
+    if (newBuzzer || discountChanged || party) {
       await tx
         .update(schema.tableSessions)
         .set({
+          ...(party ? { invoicePartyId: party.id } : {}),
           ...(newBuzzer ? { buzzerNo } : {}),
           ...(discountChanged ? { discountCents: totals.discountCents, discountReason: totals.discountCents ? discountReason : null, discountBy: totals.discountCents ? employee.id : null } : {}),
         })
@@ -588,6 +614,7 @@ export async function payOrderAtTill(input: PayOrderInput, employee: TillEmploye
   });
 
   await afterCommit(async () => {
+    if (party) await touchInvoiceParty(party.id);
     await issueReceiptForSession(input.sessionId, employee.id);
     await retryReceiptsAndPrint(2);
   }, !!opts.deferFiscal);
@@ -756,7 +783,9 @@ export async function tillSnapshot(registerId: number) {
     fiscalActive(db),
   ]);
   // Αποδείξεις myDATA που δεν εκδόθηκαν από αυτό το ταμείο: φαίνονται στον ταμία με κουμπί επανάληψης.
-  const fiscal = fiscalOn ? { on: true, ...(await openReceiptAlerts(registerId)) } : { on: false, count: 0, lastError: null };
+  const fiscal = fiscalOn
+    ? { on: true, invoices: await invoicesActive(db), ...(await openReceiptAlerts(registerId)) }
+    : { on: false, invoices: null, count: 0, lastError: null };
   // Τι δέχονται από QR τα ΑΛΛΑ ανοιχτά ταμεία: για να φαίνεται ποιος χώρος μένει χωρίς ταμείο.
   const qrOthers = registers
     .filter((r) => r.id !== registerId && r.openShift)

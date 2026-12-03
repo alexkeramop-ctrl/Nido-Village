@@ -8,6 +8,8 @@ import type { TenderInput } from "@/lib/tender";
 import type { PendingOrder, SaleResult, TillSnapshot } from "@/server/services/till";
 import { handedOverAction, payOrderAtTillAction } from "./actions";
 import { PayPanel } from "./pay-panel";
+import { InvoiceChoice } from "./invoice-panel";
+import type { InvoiceParty } from "@/server/services/invoice-parties";
 
 type ReadyRow = TillSnapshot["ready"][number];
 
@@ -15,7 +17,7 @@ type ReadyRow = TillSnapshot["ready"][number];
  * «Προς πληρωμή»: παραγγελίες που έκαναν οι πελάτες από το κινητό (QR) και περιμένουν είσπραξη,
  * και «Έτοιμες»: πληρωμένες παραγγελίες που περιμένουν τον πελάτη να τις πάρει.
  */
-export type PayOpts = { singleMethod: boolean; irisQrUrl: string | null };
+export type PayOpts = { singleMethod: boolean; irisQrUrl: string | null; invoiceType?: string | null };
 
 export function OrdersSheet({
   pending,
@@ -167,6 +169,7 @@ function PayOrder({
   const [buzzer, setBuzzer] = useState("");
   const [discount, setDiscount] = useState<{ cents: number; reason: string } | null>(null);
   const [discountOpen, setDiscountOpen] = useState(false);
+  const [invoiceParty, setInvoiceParty] = useState<InvoiceParty | null>(null);
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const discountCents = discount ? Math.min(discount.cents, order.subtotalCents) : order.discountCents;
@@ -177,7 +180,7 @@ function PayOrder({
     submitting.current = true;
     setPending(true);
     try {
-      const r = await payOrderAtTillAction({ sessionId: order.sessionId, cashSessionId: shiftId, buzzerNo: buzzer ? Number(buzzer) : null, discount, tender });
+      const r = await payOrderAtTillAction({ sessionId: order.sessionId, cashSessionId: shiftId, buzzerNo: buzzer ? Number(buzzer) : null, discount, tender, invoicePartyId: invoiceParty?.id ?? null });
       if (!r.ok) return onError(r.error);
       onPaid(r.data);
     } catch {
@@ -261,6 +264,7 @@ function PayOrder({
               {discountCents > 0 ? "Αλλαγή έκπτωσης" : "Έκπτωση"}
             </button>
           )}
+          <InvoiceChoice type={payOpts?.invoiceType ?? null} party={invoiceParty} totalCents={dueCents} disabled={pending} onChange={setInvoiceParty} />
         </div>
       </PayPanel>
       {discountOpen && (

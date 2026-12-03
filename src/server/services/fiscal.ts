@@ -16,7 +16,17 @@ import { getDb, schema } from "@/db";
 import type { DbLike } from "@/server/audit";
 import { decryptPin, encryptPin } from "@/server/pin";
 import { WrappError, setWrappJwtStore, wrappConfig, wrappFindInvoice, wrappIssueInvoice, type WrappInvoice } from "@/server/fiscal/wrapp";
-import { CLASSIFICATION_CATEGORIES, ReceiptBuildError, buildWrappReceipt, type ClassificationCategory, type ReceiptLineIn, type WrappInvoiceBody } from "@/server/fiscal/wrapp-receipt";
+import {
+  CLASSIFICATION_CATEGORIES,
+  INVOICE_TYPES,
+  ReceiptBuildError,
+  buildWrappReceipt,
+  type ClassificationCategory,
+  type InvoiceType,
+  type ReceiptLineIn,
+  type WrappInvoiceBody,
+} from "@/server/fiscal/wrapp-receipt";
+import type { InvoiceParty } from "./invoice-parties";
 
 export type WrappSettings = {
   /** Έκδοση αποδείξεων από το ταμείο μέσω Wrapp. */
@@ -28,9 +38,21 @@ export type WrappSettings = {
   branchId: string | null;
   /** Χαρακτηρισμός εσόδων (ο λογιστής επιβεβαιώνει): 1_1 εμπορεύματα, 1_2 προϊόντα (παρασκευή), 1_3 υπηρεσίες. */
   classificationCategory: ClassificationCategory;
+  /** Βιβλίο τιμολογίων σε επιχειρήσεις: «Τιμολόγιο Πώλησης» (1.1) ή «Παροχής Υπηρεσιών» (2.1), όπως το όρισε ο λογιστής στη Wrapp. */
+  invoiceBookId: string | null;
+  /** Ο τύπος του βιβλίου τιμολογίων (από τη Wrapp). */
+  invoiceType: InvoiceType | null;
 };
 
-export const DEFAULT_WRAPP_SETTINGS: WrappSettings = { enabled: false, receiptBookId: null, creditBookId: null, branchId: null, classificationCategory: "category1_2" };
+export const DEFAULT_WRAPP_SETTINGS: WrappSettings = {
+  enabled: false,
+  receiptBookId: null,
+  creditBookId: null,
+  branchId: null,
+  classificationCategory: "category1_2",
+  invoiceBookId: null,
+  invoiceType: null,
+};
 
 const KEY = "wrapp";
 const JWT_KEY = "wrapp_jwt";
@@ -47,6 +69,8 @@ export async function saveWrappSettings(patch: Partial<WrappSettings>): Promise<
   if (!CLASSIFICATION_CATEGORIES.includes(value.classificationCategory)) throw new Error("Μη έγκυρος χαρακτηρισμός εσόδων");
   if (value.enabled && !value.receiptBookId) throw new Error("Διάλεξε βιβλίο «Απόδειξη Λιανικής Πώλησης» (11.1) πριν ενεργοποιήσεις την έκδοση.");
   if (value.enabled && !wrappConfig()) throw new Error("Δεν έχουν οριστεί τα στοιχεία της Wrapp στο Cloudflare (WRAPP_API_KEY, WRAPP_EMAIL).");
+  if (!value.invoiceBookId) value.invoiceType = null;
+  else if (!value.invoiceType || !(value.invoiceType in INVOICE_TYPES)) throw new Error("Το βιβλίο τιμολογίων πρέπει να είναι «Τιμολόγιο Πώλησης» (1.1) ή «Τιμολόγιο Παροχής Υπηρεσιών» (2.1).");
   await db
     .insert(schema.settings)
     .values({ key: KEY, value })
@@ -59,6 +83,13 @@ export async function fiscalActive(db?: DbLike): Promise<boolean> {
   if (!wrappConfig()) return false;
   const s = await getWrappSettings(db);
   return s.enabled && !!s.receiptBookId;
+}
+
+/** Βγαίνουν τιμολόγια από το ταμείο; (Wrapp ενεργή + βιβλίο τιμολογίων) */
+export async function invoicesActive(db?: DbLike): Promise<InvoiceType | null> {
+  if (!(await fiscalActive(db))) return null;
+  const s = await getWrappSettings(db);
+  return s.invoiceBookId && s.invoiceType ? s.invoiceType : null;
 }
 
 /* ----------------------------- JWT στη βάση ----------------------------- */
@@ -91,12 +122,38 @@ export type ReceiptSource = {
   lines: ReceiptLineIn[];
   discountCents: number;
   payments: { method: string; amountCents: number }[];
+  /** Τιμολόγιο σε επιχείρηση αντί για απόδειξη. */
+  party?: InvoiceParty | null;
 };
 
 type FiscalRow = typeof schema.fiscalDocuments.$inferSelect;
 type Payload = { request?: WrappInvoiceBody; response?: WrappInvoice; uncertain?: boolean; warning?: string | null };
 
 const newExternalId = (sessionId: number) => `nido-${sessionId}-${randomBytes(5).toString("hex")}`;
+const DOC_KINDS = ["receipt_11_1", "invoice"] as const;
+
+/** Το σώμα για τη Wrapp με τις τρέχουσες ρυθμίσεις: απόδειξη 11.1 ή, με αγοραστή, τιμολόγιο 1.1/2.1. */
+function buildFor(src: ReceiptSource, settings: WrappSettings, externalId: string): WrappInvoiceBody {
+  const p = src.party ?? null;
+  if (p && (!settings.invoiceBookId || !settings.invoiceType)) throw new ReceiptBuildError("Δεν έχει οριστεί βιβλίο τιμολογίων (Ρυθμίσεις → Wrapp).");
+  if (!p && !settings.receiptBookId) throw new ReceiptBuildError("Δεν έχει οριστεί βιβλίο αποδείξεων 11.1 (Ρυθμίσεις → Wrapp).");
+  return buildWrappReceipt({
+    lines: src.lines,
+    discountCents: src.discountCents,
+    payments: src.payments,
+    billingBookId: p ? settings.invoiceBookId! : settings.receiptBookId!,
+    branchId: settings.branchId,
+    externalId,
+    classificationCategory: settings.classificationCategory,
+    invoice: p
+      ? {
+          type: settings.invoiceType!,
+          counterpart: { name: p.name, country_code: p.countryCode || "GR", vat: p.vat, city: p.city, street: p.street, number: p.number, postal_code: p.postalCode, ...(p.email ? { email: p.email } : {}) },
+          emails: p.email ? [p.email] : [],
+        }
+      : null,
+  });
+}
 
 /**
  * Η απόδειξη μιας εξοφλημένης πώλησης. Ιδεοδύναμη: αν υπάρχει ήδη εγγραφή για τη συνεδρία, δεν φτιάχνεται δεύτερη
@@ -105,7 +162,7 @@ const newExternalId = (sessionId: number) => `nido-${sessionId}-${randomBytes(5)
 export async function issueWrappReceipt(src: ReceiptSource): Promise<FiscalRow> {
   const db = await getDb();
   const existing = await db.query.fiscalDocuments.findFirst({
-    where: and(eq(schema.fiscalDocuments.sessionId, src.sessionId), eq(schema.fiscalDocuments.kind, "receipt_11_1"), eq(schema.fiscalDocuments.provider, "wrapp")),
+    where: and(eq(schema.fiscalDocuments.sessionId, src.sessionId), inArray(schema.fiscalDocuments.kind, [...DOC_KINDS]), eq(schema.fiscalDocuments.provider, "wrapp")),
   });
   if (existing) return existing.status === "issued" ? existing : retryReceipt(existing.id);
   const settings = await getWrappSettings(db);
@@ -113,16 +170,7 @@ export async function issueWrappReceipt(src: ReceiptSource): Promise<FiscalRow> 
   let request: WrappInvoiceBody | null = null;
   let buildError: string | null = null;
   try {
-    if (!settings.receiptBookId) throw new ReceiptBuildError("Δεν έχει οριστεί βιβλίο αποδείξεων 11.1 (Ρυθμίσεις → Wrapp).");
-    request = buildWrappReceipt({
-      lines: src.lines,
-      discountCents: src.discountCents,
-      payments: src.payments,
-      billingBookId: settings.receiptBookId,
-      branchId: settings.branchId,
-      externalId,
-      classificationCategory: settings.classificationCategory,
-    });
+    request = buildFor(src, settings, externalId);
   } catch (e) {
     if (!(e instanceof ReceiptBuildError)) throw e;
     buildError = e.message;
@@ -131,7 +179,7 @@ export async function issueWrappReceipt(src: ReceiptSource): Promise<FiscalRow> 
     .insert(schema.fiscalDocuments)
     .values({
       sessionId: src.sessionId,
-      kind: "receipt_11_1",
+      kind: src.party ? "invoice" : "receipt_11_1",
       provider: "wrapp",
       status: buildError ? "failed" : "pending_provider",
       error: buildError,
@@ -218,6 +266,16 @@ export async function retryReceipt(id: number): Promise<FiscalRow> {
     const src = await receiptSourceOf(row.sessionId!);
     return issueWrappReceipt(src);
   }
+  // Τιμολόγιο που απορρίφθηκε με βεβαιότητα: ξαναφτιάχνεται από την πώληση με τα τρέχοντα στοιχεία αγοραστή/βιβλίου.
+  if (!payload.uncertain && row.kind === "invoice") {
+    try {
+      const request = buildFor(await receiptSourceOf(row.sessionId!), await getWrappSettings(db), newExternalId(row.sessionId ?? 0));
+      return attempt(row, request, false);
+    } catch (e) {
+      if (e instanceof ReceiptBuildError) return update(row.id, { status: "failed", error: e.message });
+      throw e;
+    }
+  }
   // Απορρίφθηκε με βεβαιότητα: νέο external_id (το παλιό μπορεί να το κρατά η Wrapp ως απορριφθέν) και τρέχοντα βιβλία.
   if (!payload.uncertain) {
     const settings = await getWrappSettings(db);
@@ -236,15 +294,17 @@ export async function receiptSourceOf(sessionId: number): Promise<ReceiptSource>
   const db = await getDb();
   const s = await db.query.tableSessions.findFirst({
     where: eq(schema.tableSessions.id, sessionId),
-    with: { items: { with: { modifiers: true } }, payments: { with: { cashSession: true } } },
+    with: { items: { with: { modifiers: true } }, payments: { with: { cashSession: true } }, invoiceParty: true },
   });
   if (!s) throw new Error("Η πώληση δεν βρέθηκε");
+  const ip = s.invoiceParty;
   const live = s.items.filter((i) => i.status !== "voided").sort((a, b) => a.id - b.id);
   return {
     sessionId,
     registerId: s.payments.find((p) => p.cashSession?.registerId)?.cashSession?.registerId ?? null,
     discountCents: s.discountCents,
     payments: s.payments.map((p) => ({ method: p.method, amountCents: p.amountCents })),
+    party: ip ? { id: ip.id, vat: ip.vat, countryCode: ip.countryCode, name: ip.name, street: ip.street, number: ip.number, city: ip.city, postalCode: ip.postalCode, email: ip.email } : null,
     lines: live.map((i) => ({
       name: i.modifiers.length ? `${i.nameSnapshot} (${i.modifiers.map((m) => m.nameSnapshot).join(", ")})` : i.nameSnapshot,
       qty: i.qty,
@@ -288,13 +348,17 @@ export type ReceiptDto = {
   attempts: number;
   createdAt: string;
   registerName: string | null;
+  /** «11.1», «1.1» ή «2.1». */
+  docType: string;
+  /** Τιμολόγιο: ο αγοραστής. */
+  buyer: string | null;
 };
 
 /** Οι πιο πρόσφατες αποδείξεις Wrapp (για τη Διαχείριση). */
 export async function listRecentReceipts(limit = 30): Promise<ReceiptDto[]> {
   const db = await getDb();
   const rows = await db.query.fiscalDocuments.findMany({
-    where: and(eq(schema.fiscalDocuments.provider, "wrapp"), eq(schema.fiscalDocuments.kind, "receipt_11_1")),
+    where: and(eq(schema.fiscalDocuments.provider, "wrapp"), inArray(schema.fiscalDocuments.kind, [...DOC_KINDS])),
     orderBy: [desc(schema.fiscalDocuments.id)],
     limit,
     with: { register: true },
@@ -313,6 +377,8 @@ export async function listRecentReceipts(limit = 30): Promise<ReceiptDto[]> {
       attempts: r.attempts,
       createdAt: r.createdAt.toISOString(),
       registerName: r.register?.name ?? null,
+      docType: req?.invoice_type_code ?? (r.kind === "invoice" ? "τιμολόγιο" : "11.1"),
+      buyer: req?.counterpart ? `${req.counterpart.name} · ΑΦΜ ${req.counterpart.vat}` : null,
     };
   });
 }

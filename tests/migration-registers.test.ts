@@ -179,3 +179,14 @@ describe("migration 0013_hygiene", () => {
     }
   });
 });
+
+// Η 0014 (τιμολόγια): νέος πίνακας πελατών τιμολογίων + μία προαιρετική στήλη στις συνεδρίες.
+describe("migration 0014_invoices", () => {
+  it("είναι προσθετική: νέος πίνακας, nullable στήλη, μοναδικός ΑΦΜ", () => {
+    const sql = readFileSync("drizzle/0014_invoices.sql", "utf8");
+    expect(sql.replace(/ON DELETE no action ON UPDATE no action/g, "")).not.toMatch(/\bDROP\b|\bDELETE\b|\bUPDATE\b|\bTRUNCATE\b|ALTER COLUMN|RENAME/i);
+    for (const stmt of statements("0014_invoices.sql")) {
+      expect(stmt).toMatch(/^(CREATE TABLE "invoice_parties"|ALTER TABLE "table_sessions" ADD (COLUMN "invoice_party_id" integer;|CONSTRAINT)|CREATE UNIQUE INDEX "invoice_parties_vat_uq")/);
+    }
+  });
+});

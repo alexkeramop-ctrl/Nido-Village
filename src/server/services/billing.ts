@@ -364,7 +364,13 @@ export async function printReceipt(s: SessionDetail, row: typeof schema.fiscalDo
       : null) ?? (await findReceiptStation(db));
   if (!station) return;
   const settings = await getSettings();
-  const response = (row.payload as { response?: { authCode?: string | null; transmissionFailure?: number | null } } | null)?.response;
+  const payload = row.payload as {
+    response?: { authCode?: string | null; transmissionFailure?: number | null };
+    request?: { invoice_type_code?: string; counterpart?: { name: string; vat: string; street: string; number: string; postal_code: string; city: string } };
+  } | null;
+  const response = payload?.response;
+  const type = payload?.request?.invoice_type_code;
+  const c = payload?.request?.counterpart;
   const doc = receiptTicket({
     venueName: settings.venueName,
     venue: { vatNumber: settings.vatNumber, address: settings.address, phone: settings.phone, taxOffice: settings.taxOffice, email: settings.email },
@@ -390,6 +396,8 @@ export async function printReceipt(s: SessionDetail, row: typeof schema.fiscalDo
       transmissionFailure: response?.transmissionFailure ?? null,
     },
     payments: s.payments.map((p) => ({ method: p.method, amountCents: p.amountCents, posTransactionId: p.posTransactionId })),
+    docTitle: type === "1.1" ? "ΤΙΜΟΛΟΓΙΟ ΠΩΛΗΣΗΣ" : type === "2.1" ? "ΤΙΜΟΛΟΓΙΟ ΠΑΡΟΧΗΣ ΥΠΗΡΕΣΙΩΝ" : undefined,
+    buyer: c ? { name: c.name, vat: c.vat, address: `${c.street} ${c.number}, ${c.postal_code} ${c.city}` } : null,
   });
   await enqueue(db, station.id, "receipt", doc);
   emit({ type: "print.changed" });

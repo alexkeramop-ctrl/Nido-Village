@@ -84,6 +84,8 @@ export async function saveWrappSettingsAction(input: {
   creditBookId: string | null;
   branchId: string | null;
   classificationCategory: string;
+  invoiceBookId?: string | null;
+  invoiceType?: string | null;
 }) {
   return run(async () => {
     const user = await requireRole("admin");
@@ -95,6 +97,8 @@ export async function saveWrappSettingsAction(input: {
       creditBookId: id(input.creditBookId),
       branchId: id(input.branchId),
       classificationCategory: input.classificationCategory as "category1_1" | "category1_2" | "category1_3",
+      invoiceBookId: id(input.invoiceBookId),
+      invoiceType: input.invoiceType === "1.1" || input.invoiceType === "2.1" ? input.invoiceType : null,
     });
     const { audit } = await import("@/server/audit");
     const { getDb } = await import("@/db");

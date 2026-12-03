@@ -264,6 +264,8 @@ export const tableSessions = pgTable(
     customerId: integer().references((): AnyPgColumn => customers.id),
     /** Delivery: η διεύθυνση παράδοσης (το τηλέφωνο είναι στο customerPhone). */
     deliveryAddress: text(),
+    /** Τιμολόγιο αντί για απόδειξη: ο αγοραστής (επιχείρηση με ΑΦΜ). Ορίζεται ΠΡΙΝ την έκδοση: τιμολόγιο δεν αντικαθιστά απόδειξη. */
+    invoicePartyId: integer().references((): AnyPgColumn => invoiceParties.id),
   },
   (t) => [index("sessions_status_idx").on(t.status), index("sessions_table_idx").on(t.tableId)],
 );
@@ -623,6 +625,28 @@ export type EventStatus = "inquiry" | "confirmed" | "cancelled" | "done";
 /* Πελάτες και κάρτα σφραγίδων (loyalty)                                */
 /* ------------------------------------------------------------------ */
 
+/** Πελάτες τιμολογίων: επιχειρήσεις με ΑΦΜ (στοιχεία αγοραστή όπως τα θέλει το myDATA/Wrapp). */
+export const invoiceParties = pgTable(
+  "invoice_parties",
+  {
+    id: serial().primaryKey(),
+    /** ΑΦΜ, 9 ψηφία χωρίς πρόθεμα. */
+    vat: text().notNull(),
+    countryCode: text().notNull().default("GR"),
+    name: text().notNull(),
+    street: text().notNull(),
+    number: text().notNull(),
+    city: text().notNull(),
+    postalCode: text().notNull(),
+    /** Το PDF του τιμολογίου στέλνεται εδώ από τη Wrapp. */
+    email: text(),
+    createdAt: ts().notNull().defaultNow(),
+    updatedAt: ts().notNull().defaultNow(),
+    lastUsedAt: ts(),
+  },
+  (t) => [uniqueIndex("invoice_parties_vat_uq").on(t.countryCode, t.vat)],
+);
+
 /** Ένα παιδί του πελάτη για υπενθύμιση γενεθλίων (μόνο μικρό όνομα και ημέρα/μήνας, χωρίς έτος). */
 export type CustomerKid = { name: string; birthday: string /* "MM-DD" */ };
 
@@ -855,6 +879,7 @@ export const tableSessionsRelations = relations(tableSessions, ({ one, many }) =
   items: many(orderItems),
   payments: many(payments),
   customer: one(customers, { fields: [tableSessions.customerId], references: [customers.id] }),
+  invoiceParty: one(invoiceParties, { fields: [tableSessions.invoicePartyId], references: [invoiceParties.id] }),
 }));
 export const hygieneLogsRelations = relations(hygieneLogs, ({ one }) => ({
   unit: one(hygieneUnits, { fields: [hygieneLogs.unitId], references: [hygieneUnits.id] }),

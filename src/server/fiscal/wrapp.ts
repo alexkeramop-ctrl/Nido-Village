@@ -271,6 +271,8 @@ export async function wrappConnectionCheck(env: Record<string, string | undefine
   if (!billingBooks.some((b) => b.invoiceTypeCode === "11.1")) missing.push("Δεν υπάρχει βιβλίο «Απόδειξη Λιανικής Πώλησης» (11.1).");
   if (!billingBooks.some((b) => b.invoiceTypeCode === "11.4")) missing.push("Δεν υπάρχει βιβλίο «Πιστωτικό Στοιχείο Λιανικής» (11.4) για επιστροφές.");
   if (!posDevices.length) missing.push("Δεν έχει δηλωθεί POS καρτών (χρειάζεται για πληρωμές με κάρτα).");
+  if (!billingBooks.some((b) => b.invoiceTypeCode === "1.1" || b.invoiceTypeCode === "2.1"))
+    missing.push("Δεν υπάρχει βιβλίο τιμολογίων (1.1 Πώλησης ή 2.1 Παροχής Υπηρεσιών): χωρίς αυτό το ταμείο βγάζει μόνο αποδείξεις, όχι τιμολόγια σε επιχειρήσεις.");
   return {
     env: cfg.env,
     tenant: { email: tenant.email ?? null, planName: tenant.plan_name ?? null, readyToIssue: Boolean(tenant.issue_invoice_status), billingStatus: tenant.billing?.status ?? null },
@@ -279,4 +281,25 @@ export async function wrappConnectionCheck(env: Record<string, string | undefine
     posDevices,
     missing,
   };
+}
+
+/** Στοιχεία επιχείρησης από τον ΑΦΜ (μητρώο ΑΑΔΕ μέσω Wrapp). */
+export type WrappVatResult = { vat: string; name: string; street: string; number: string; city: string; postalCode: string };
+
+/** GET /vat_search?vat=…&country_code=EL. null αν δεν βρέθηκε ο ΑΦΜ. */
+export async function wrappVatSearch(cfg: WrappConfig, vat: string): Promise<WrappVatResult | null> {
+  const res = await authed(cfg, `/vat_search?vat=${encodeURIComponent(vat)}&country_code=EL`);
+  type Raw = { vat_no?: string; name?: string; city?: string; address?: string; postal_code?: string; street_number?: string; errors?: { title?: string }[] };
+  if (!res.ok) {
+    // «Vat not found»: δεν είναι σφάλμα σύνδεσης, απλώς δεν υπάρχει (ή δεν είναι ενεργός) ο ΑΦΜ.
+    if (res.status === 404 || res.status === 422 || res.status === 400) {
+      const body = (await res.clone().json().catch(() => null)) as Raw | null;
+      if (res.status === 404 || (body?.errors ?? []).some((e) => /not found/i.test(e.title ?? ""))) return null;
+    }
+    throw await errorOf(res, "Η αναζήτηση ΑΦΜ στη Wrapp απέτυχε");
+  }
+  const raw = (await res.json().catch(() => null)) as Raw | null;
+  if (!raw || raw.errors || !raw.name) return null;
+  const s = (v: unknown) => String(v ?? "").trim();
+  return { vat: s(raw.vat_no) || vat, name: s(raw.name), street: s(raw.address), number: s(raw.street_number), city: s(raw.city), postalCode: s(raw.postal_code).replace(/\D/g, "") };
 }

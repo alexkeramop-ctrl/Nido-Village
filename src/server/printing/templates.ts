@@ -245,9 +245,13 @@ export type ReceiptInput = BillInput & {
     transmissionFailure?: number | null;
   };
   payments: { method: "cash" | "card" | "iris" | "other"; amountCents: number; posTransactionId?: string | null }[];
+  /** Τίτλος παραστατικού (προεπιλογή: απόδειξη λιανικής). */
+  docTitle?: string;
+  /** Τιμολόγιο: τα στοιχεία του αγοραστή. */
+  buyer?: { name: string; vat: string; address: string } | null;
 };
 
-/** Απόδειξη λιανικής (11.1) – χρησιμοποιείται ΜΟΝΟ όταν ο πάροχος έχει επιστρέψει ΜΑΡΚ/UID. */
+/** Απόδειξη λιανικής (11.1) ή τιμολόγιο (1.1/2.1) – χρησιμοποιείται ΜΟΝΟ όταν ο πάροχος έχει επιστρέψει ΜΑΡΚ/UID. */
 export function receiptTicket(i: ReceiptInput): TicketDoc {
   const t = new Ticket();
   if (i.logo) t.image(i.logo);
@@ -257,9 +261,16 @@ export function receiptTicket(i: ReceiptInput): TicketDoc {
   t.center(`Τηλ. ${i.venue.phone}`);
   if (i.venue.email) t.center(`Email: ${i.venue.email}`);
   t.hr("=");
-  t.center("ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ ΠΩΛΗΣΗΣ", true);
+  t.center(i.docTitle ?? "ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ ΠΩΛΗΣΗΣ", true);
   t.row(`${i.fiscal.series ?? ""} ${i.fiscal.number ?? ""}`.trim(), fmtDateTime(i.time));
   t.row(i.tableName, `Ταμίας: ${i.waiter}`);
+  if (i.buyer) {
+    t.hr();
+    t.text("ΣΤΟΙΧΕΙΑ ΑΓΟΡΑΣΤΗ", { bold: true });
+    t.text(i.buyer.name);
+    t.text(`ΑΦΜ: ${i.buyer.vat}`);
+    t.text(i.buyer.address);
+  }
   t.hr();
   for (const l of i.lines) {
     t.row(`${l.qty} x ${l.name}`, formatEuro(l.lineTotalCents));

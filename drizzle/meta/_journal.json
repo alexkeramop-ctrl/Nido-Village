@@ -99,6 +99,13 @@
       "when": 1796316524768,
       "tag": "0013_hygiene",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796318496631,
+      "tag": "0014_invoices",
+      "breakpoints": true
     }
   ]
 }
