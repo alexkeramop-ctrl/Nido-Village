@@ -9,6 +9,10 @@ type Item = { href: string; label: string; icon: string; adminOnly?: boolean };
 const GROUPS: { title: string | null; items: Item[] }[] = [
   { title: null, items: [{ href: "/admin", label: "Επισκόπηση", icon: "🏠" }] },
   {
+    title: "Καθημερινά",
+    items: [{ href: "/pda/hygiene", label: "Υγιεινή & HACCP", icon: "🧼" }],
+  },
+  {
     title: "Πελάτες",
     items: [{ href: "/admin/customers", label: "Πελάτες & κάρτα", icon: "💛" }],
   },

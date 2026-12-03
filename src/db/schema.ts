@@ -23,6 +23,7 @@ import {
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { FloorPlan } from "@/lib/floor-plan";
+import type { DocKind, Frequency, LogKind, UnitKind } from "@/lib/hygiene";
 
 const ts = (name?: string) =>
   name
@@ -676,6 +677,86 @@ export const loyaltyStamps = pgTable(
   ],
 );
 
+/* ------------------------------------------------------------------ */
+/* Υγιεινή (HACCP): θερμοκρασίες, καθαριότητα, παραλαβές, έγγραφα     */
+/* ------------------------------------------------------------------ */
+
+export type HygieneUnitKind = UnitKind;
+
+/** Εξοπλισμός που μετριέται (ψυγεία, καταψύκτες, βιτρίνες, θερμοθάλαμοι) με τα όρια του. */
+export const hygieneUnits = pgTable("hygiene_units", {
+  id: serial().primaryKey(),
+  name: text().notNull(),
+  kind: text().$type<HygieneUnitKind>().notNull().default("fridge"),
+  minC: numeric({ precision: 5, scale: 1 }),
+  maxC: numeric({ precision: 5, scale: 1 }),
+  active: boolean().notNull().default(true),
+  sort: integer().notNull().default(0),
+  createdAt: ts().notNull().defaultNow(),
+});
+
+export type HygieneFrequency = Frequency;
+
+/** Πρόγραμμα καθαρισμού/ελέγχων: τι, πού, πόσο συχνά, πώς. */
+export const hygieneTasks = pgTable("hygiene_tasks", {
+  id: serial().primaryKey(),
+  name: text().notNull(),
+  area: text().notNull().default("Κουζίνα"),
+  frequency: text().$type<HygieneFrequency>().notNull().default("daily"),
+  instructions: text(),
+  active: boolean().notNull().default(true),
+  sort: integer().notNull().default(0),
+  createdAt: ts().notNull().defaultNow(),
+});
+
+export type HygieneLogKind = LogKind;
+
+/**
+ * Κάθε καταγραφή (μέτρηση, καθαρισμός, παραλαβή, λάδι, απεντόμωση, συμβάν). Δεν σβήνεται: ένα λάθος «ακυρώνεται»
+ * με αιτιολογία και μένει ορατό, ώστε το αρχείο να είναι αξιόπιστο στον έλεγχο.
+ */
+export const hygieneLogs = pgTable(
+  "hygiene_logs",
+  {
+    id: serial().primaryKey(),
+    kind: text().$type<HygieneLogKind>().notNull(),
+    unitId: integer().references(() => hygieneUnits.id),
+    taskId: integer().references(() => hygieneTasks.id),
+    valueC: numeric({ precision: 5, scale: 1 }),
+    /** Εντός ορίων / αποδεκτό. false = χρειάζεται διορθωτική ενέργεια (στο note). */
+    ok: boolean().notNull().default(true),
+    /** Στοιχεία ανά είδος (π.χ. προμηθευτής, προϊόν, φριτέζα). */
+    details: jsonb().$type<Record<string, string>>(),
+    /** Σημείωση ή διορθωτική ενέργεια. */
+    note: text(),
+    employeeId: integer()
+      .notNull()
+      .references(() => employees.id),
+    createdAt: ts().notNull().defaultNow(),
+    voidedAt: ts(),
+    voidReason: text(),
+    voidedBy: integer().references(() => employees.id),
+  },
+  (t) => [index("hygiene_logs_kind_time_idx").on(t.kind, t.createdAt), index("hygiene_logs_time_idx").on(t.createdAt)],
+);
+
+export type HygieneDocKind = DocKind;
+
+/** Έγγραφα του φακέλου με ημερομηνία λήξης (πιστοποιητικά υγείας, εκπαίδευση, σύμβαση απεντόμωσης…). */
+export const hygieneDocs = pgTable("hygiene_docs", {
+  id: serial().primaryKey(),
+  kind: text().$type<HygieneDocKind>().notNull().default("other"),
+  title: text().notNull(),
+  /** Για ποιον (π.χ. όνομα εργαζομένου) ή από ποιον (εταιρεία). */
+  person: text(),
+  /** YYYY-MM-DD */
+  issuedOn: text(),
+  expiresOn: text(),
+  note: text(),
+  active: boolean().notNull().default(true),
+  createdAt: ts().notNull().defaultNow(),
+});
+
 export const events = pgTable(
   "events",
   {
@@ -774,6 +855,11 @@ export const tableSessionsRelations = relations(tableSessions, ({ one, many }) =
   items: many(orderItems),
   payments: many(payments),
   customer: one(customers, { fields: [tableSessions.customerId], references: [customers.id] }),
+}));
+export const hygieneLogsRelations = relations(hygieneLogs, ({ one }) => ({
+  unit: one(hygieneUnits, { fields: [hygieneLogs.unitId], references: [hygieneUnits.id] }),
+  task: one(hygieneTasks, { fields: [hygieneLogs.taskId], references: [hygieneTasks.id] }),
+  employee: one(employees, { fields: [hygieneLogs.employeeId], references: [employees.id] }),
 }));
 export const customersRelations = relations(customers, ({ many }) => ({ sessions: many(tableSessions), stampsLog: many(loyaltyStamps) }));
 export const loyaltyStampsRelations = relations(loyaltyStamps, ({ one }) => ({

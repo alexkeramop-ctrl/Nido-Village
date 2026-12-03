@@ -9,6 +9,8 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/kds", label: "Κουζίνα & Μπαρ", roles: ["manager", "admin"] },
   // Ημερολόγιο εκδηλώσεων για το προσωπικό (μόνο ανάγνωση). Υπεύθυνος και διαχειριστής το έχουν στη Διαχείριση.
   { href: "/pda/calendar", label: "Ημερολόγιο", roles: ["kitchen", "waiter", "cashier"] },
+  // Υγιεινή (θερμοκρασίες, καθαριότητα): μία σελίδα για όλους· ο υπεύθυνος βλέπει και τις Ρυθμίσεις.
+  { href: "/pda/hygiene", label: "Υγιεινή", roles: ["kitchen", "waiter", "cashier", "manager", "admin"] },
   { href: "/admin", label: "Διαχείριση", roles: ["manager", "admin"] },
 ];
 

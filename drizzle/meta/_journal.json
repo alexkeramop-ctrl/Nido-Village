@@ -92,6 +92,13 @@
       "when": 1796305063318,
       "tag": "0012_customers_loyalty",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796316524768,
+      "tag": "0013_hygiene",
+      "breakpoints": true
     }
   ]
 }

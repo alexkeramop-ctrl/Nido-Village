@@ -6,6 +6,7 @@
 //  6. Βομβητής: ΕΤΟΙΜΟ στην κουζίνα, οθόνη παραλαβών, «Παραδόθηκε» από κουζίνα και ταμείο
 //  7. QR μενού (μόνο μενού, χωρίς παραγγελία) · πώληση ταμείου με βομβητή 12 → κουζίνα → πίνακας παραλαβών → παράδοση
 //  8. Κλείσιμο ταμείου με έλλειμμα και έλεγχος των ποσών, αναφορά /admin/registers
+//  8β. Υγιεινή: πρότυπο, θερμοκρασίες με διορθωτική ενέργεια, καθαρισμός, παραλαβή, αρχείο με ακύρωση, φάκελος
 //  9. Όλες οι σελίδες της Διαχείρισης, QR, PIN προσωπικού, dashboard συνεταίρων
 // Σε κάθε σελίδα: pageerror, console error, HTTP ≥ 500 και μηνύματα σφάλματος του Next μετρούν ως αποτυχία.
 //
@@ -509,6 +510,77 @@ try {
     const r = await text(row);
     for (const v of [euro(expected.cash), euro(expected.card), euro(expected.total), euro(expected.drawer), euro(50)]) check(r.includes(v), `registers: λείπει «${v}» από τη βάρδια (${r.replace(/\s+/g, " ")})`);
     await shot(admin, "admin-registers");
+  });
+
+  await step("Υγιεινή: πρότυπο (υπεύθυνος), θερμοκρασίες/καθαριότητα/παραλαβή (προσωπικό), αρχείο και φάκελος", async () => {
+    // Διαχείριση: χωρίς ρυθμίσεις, η «Σήμερα» στέλνει στις Ρυθμίσεις· φόρτωση προτύπου.
+    await visit(admin, "/pda/hygiene");
+    await admin.getByRole("link", { name: "Ρύθμιση (με έτοιμο πρότυπο)" }).click();
+    await admin.waitForURL(/t=setup/);
+    await hydrated(admin);
+    await admin.getByTestId("hyg-template").click();
+    await expectToast(admin, "Φορτώθηκε το πρότυπο", "υγιεινή: πρότυπο");
+    await admin.getByText("Ψυγείο κουζίνας").first().waitFor();
+    await shot(admin, "hygiene-setup");
+
+    // Προσωπικό (κινητό): σύνδεσμος «Υγιεινή» στο μενού, χωρίς καρτέλα Ρυθμίσεις.
+    await waiter.getByRole("navigation", { name: "Κύριο μενού" }).getByRole("link", { name: "Υγιεινή" }).click();
+    await waiter.waitForURL(/\/pda\/hygiene/);
+    await hydrated(waiter);
+    await checkNoError(waiter, "/pda/hygiene");
+    check((await waiter.getByTestId("hyg-tab-setup").count()) === 0, "υγιεινή: ο σερβιτόρος βλέπει τις Ρυθμίσεις");
+    await waiter.getByTestId("hyg-by").fill("Μαρία");
+    const unit = (name) => waiter.getByTestId("hyg-unit").filter({ hasText: name });
+    // Ψυγείο εντός ορίων
+    await unit("Ψυγείο κουζίνας").getByTestId("hyg-temp-input").fill("3,5");
+    await unit("Ψυγείο κουζίνας").getByTestId("hyg-temp-save").click();
+    await expectToast(waiter, "Ψυγείο κουζίνας: 3,5°C ✓", "υγιεινή: ψυγείο");
+    // Καταψύκτης: το πρόσημο είναι ήδη «−»· −15 είναι εκτός ορίων → υποχρεωτική διορθωτική ενέργεια
+    const fz = unit("Καταψύκτης κουζίνας");
+    await fz.getByTestId("hyg-temp-input").fill("15");
+    await fz.getByTestId("hyg-corrective").waitFor();
+    check(await fz.getByTestId("hyg-temp-save").isDisabled(), "υγιεινή: εκτός ορίων χωρίς διορθωτική ενέργεια επιτρέπει αποθήκευση");
+    await fz.getByRole("button", { name: "Μεταφορά τροφίμων σε άλλο ψυγείο" }).click();
+    await fz.getByTestId("hyg-temp-save").click();
+    await expectToast(waiter, "Καταψύκτης κουζίνας: -15°C εκτός ορίων", "υγιεινή: καταψύκτης");
+    await waiter.getByText("ψυγείο είναι εκτός ορίων").first().waitFor();
+    // Καθαρισμός και παραλαβή
+    await waiter.getByTestId("hyg-task").first().getByTestId("hyg-task-done").click();
+    await expectToast(waiter, "✓ ", "υγιεινή: καθαρισμός");
+    await waiter.getByTestId("hyg-add-receiving").click();
+    const m = modal(waiter);
+    await m.getByTestId("hyg-supplier").fill("Γαλακτοκομικά Θέρμης");
+    await m.getByTestId("hyg-product").fill("Γάλα φρέσκο");
+    await m.getByTestId("hyg-other-temp").fill("4");
+    await m.getByTestId("hyg-other-save").click();
+    await expectToast(waiter, "Παραλαβή Γαλακτοκομικά Θέρμης ✓", "υγιεινή: παραλαβή");
+    await shot(waiter, "hygiene-today-phone");
+    await waiter.getByTestId("hyg-tab-guide").click();
+    await waiter.getByText("Ο φάκελος: τα 6 αρχεία").waitFor();
+    await checkNoError(waiter, "/pda/hygiene?t=guide");
+    await shot(waiter, "hygiene-guide-phone");
+
+    // Διαχείριση: αρχείο (με υπογραφή και διορθωτική ενέργεια), ακύρωση λάθους, φάκελος
+    await visit(admin, "/pda/hygiene?t=log");
+    const rows = admin.getByTestId("hyg-log-row");
+    await waitText(rows.filter({ hasText: "Καταψύκτης κουζίνας" }), ["Μεταφορά τροφίμων σε άλλο ψυγείο", "Μαρία"], "υγιεινή: το αρχείο δεν δείχνει διορθωτική ενέργεια/υπογραφή");
+    await rows.filter({ hasText: "Ψυγείο κουζίνας" }).getByRole("button", { name: "Ακύρωση" }).click();
+    await modal(admin).getByPlaceholder(/Αιτιολογία/).fill("Δοκιμή ακύρωσης");
+    await modal(admin).getByRole("button", { name: "Ακύρωση καταγραφής" }).click();
+    await expectToast(admin, "Η καταγραφή ακυρώθηκε", "υγιεινή: ακύρωση");
+    await waitText(rows.filter({ hasText: "Ψυγείο κουζίνας" }), "Ακυρώθηκε: Δοκιμή ακύρωσης", "υγιεινή: η ακύρωση δεν φαίνεται στο αρχείο");
+    await shot(admin, "hygiene-log");
+    await visit(admin, "/pda/hygiene?t=docs");
+    await admin.getByTestId("hyg-doc-add-health").click();
+    await modal(admin).getByTestId("hyg-doc-person").fill("Μαρία Παπαδοπούλου");
+    // Χωρίς ημερομηνία έκδοσης δεν αποθηκεύεται (η λήξη 5 ετών βγαίνει από αυτήν).
+    await modal(admin).getByRole("button", { name: "Αποθήκευση" }).click();
+    await expectToast(admin, "Βάλε ημερομηνία έκδοσης", "υγιεινή: πιστοποιητικό χωρίς ημερομηνία");
+    await modal(admin).getByLabel("Ημερομηνία έκδοσης").check();
+    await modal(admin).getByRole("button", { name: "Αποθήκευση" }).click();
+    await expectToast(admin, "Αποθηκεύτηκε", "υγιεινή: έγγραφο");
+    await waitText(admin.getByTestId("hyg-doc").filter({ hasText: "Μαρία Παπαδοπούλου" }), ["Σε ισχύ", "Λήξη"], "υγιεινή: το πιστοποιητικό δεν πήρε λήξη 5 ετών");
+    await shot(admin, "hygiene-docs");
   });
 
   await step("Διαχείριση: όλες οι σελίδες", async () => {

@@ -168,3 +168,14 @@ describe("migration 0012_customers_loyalty", () => {
     }
   });
 });
+
+// Η 0013 (υγιεινή/HACCP): μόνο νέοι πίνακες, κανένα άγγιγμα σε υπάρχοντες.
+describe("migration 0013_hygiene", () => {
+  it("δημιουργεί μόνο τους πίνακες hygiene_* (και τα κλειδιά/ευρετήριά τους)", () => {
+    const sql = readFileSync("drizzle/0013_hygiene.sql", "utf8");
+    expect(sql.replace(/ON DELETE no action ON UPDATE no action/g, "")).not.toMatch(/\bDROP\b|\bDELETE\b|\bUPDATE\b|\bTRUNCATE\b|ALTER COLUMN|RENAME/i);
+    for (const stmt of statements("0013_hygiene.sql")) {
+      expect(stmt).toMatch(/^(CREATE TABLE "hygiene_\w+"|ALTER TABLE "hygiene_logs" ADD CONSTRAINT|CREATE INDEX "hygiene_logs_\w+")/);
+    }
+  });
+});

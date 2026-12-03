@@ -11,6 +11,7 @@ import { financeMonth } from "@/server/services/finance";
 import { listIngredients } from "@/server/services/inventory";
 import { listStations } from "@/server/services/printers";
 import { listPickupBoard } from "@/server/services/public-order";
+import { hygieneAlerts } from "@/server/services/hygiene";
 import { addDays, todayDashboard } from "@/server/services/reports";
 import { formatEuro } from "@/server/money";
 
@@ -29,7 +30,7 @@ function greeting() {
 export default async function AdminOverviewPage() {
   const user = await requirePageUser("manager", "admin");
   const isAdmin = user.role === "admin";
-  const [dash, ingredients, stations, events, pickup] = await Promise.all([todayDashboard(), listIngredients(), listStations(), upcomingEvents(30, 100), listPickupBoard()]);
+  const [dash, ingredients, stations, events, pickup, hyg] = await Promise.all([todayDashboard(), listIngredients(), listStations(), upcomingEvents(30, 100), listPickupBoard(), hygieneAlerts()]);
   const fin = isAdmin ? await financeMonth(dash.today.slice(0, 7)) : null;
   const cloud = publisherStatus();
   const low = ingredients.filter((i) => i.low);
@@ -252,6 +253,16 @@ export default async function AdminOverviewPage() {
             label="Συγχρονισμός cloud"
             detail={cloud.lastError ? "Σφάλμα" : cloud.url ? "Ενεργός" : "Μόνο τοπικά"}
             href="/admin/settings"
+          />
+          <Status
+            ok={!hyg.missing && !hyg.out && !hyg.docs}
+            label="Υγιεινή & HACCP"
+            detail={
+              [hyg.out ? `${hyg.out} εκτός ορίων` : null, hyg.missing ? `${hyg.missing} ψυγεία χωρίς μέτρηση σήμερα` : null, hyg.docs ? `${hyg.docs} θέματα φακέλου` : null, hyg.tasksDue ? `${hyg.tasksDue} καθαρισμοί σήμερα` : null]
+                .filter(Boolean)
+                .join(" · ") || "Όλα καταγεγραμμένα"
+            }
+            href="/pda/hygiene"
           />
           <Status ok label="Δεδομένα σήμερα" detail={`${s.covers} άτομα · εκπτώσεις ${eur(s.discountsCents)}`} href="/admin/reports" />
         </div>
