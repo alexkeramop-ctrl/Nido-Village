@@ -64,7 +64,6 @@ export async function deleteCategoryAction(id: number) {
     if (!Number.isInteger(id) || id <= 0) throw new Error("Μη έγκυρη κατηγορία");
     await deleteCategory(id);
     revalidatePath("/admin/menu");
-    revalidatePath("/pda");
   });
 }
 
@@ -75,7 +74,6 @@ export async function deleteProductAction(id: number) {
     if (!Number.isInteger(id) || id <= 0) throw new Error("Μη έγκυρο είδος");
     const result = await deleteProduct(id);
     revalidatePath("/admin/menu");
-    revalidatePath("/pda");
     return result;
   });
 }

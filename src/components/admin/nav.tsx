@@ -30,16 +30,9 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
     items: [
       { href: "/admin/menu", label: "Μενού", icon: "🍔" },
       { href: "/admin/modifiers", label: "Επιλογές ειδών", icon: "➕" },
+      { href: "/admin/qr", label: "QR μενού & Παραλαβές", icon: "📱" },
       { href: "/admin/inventory", label: "Αποθήκη", icon: "📦" },
       { href: "/admin/costing", label: "Κοστολόγηση", icon: "🧮" },
-    ],
-  },
-  {
-    title: "Χώρος",
-    items: [
-      { href: "/admin/floor", label: "Κάτοψη", icon: "🗺️" },
-      { href: "/admin/tables", label: "Τραπέζια", icon: "🪑" },
-      { href: "/admin/qr", label: "QR & Παραλαβές", icon: "📱" },
     ],
   },
   {

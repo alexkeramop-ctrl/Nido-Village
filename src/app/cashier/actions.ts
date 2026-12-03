@@ -4,10 +4,8 @@ import { cookies, headers } from "next/headers";
 import { requireRole } from "@/server/auth";
 import { run, type ActionResult } from "@/server/action";
 import { REGISTER_COOKIE } from "@/server/register-cookie";
-import { deviceRegister } from "@/server/services/device-register";
-import type { EmployeeRole, PaymentMethod } from "@/db/schema";
+import type { EmployeeRole } from "@/db/schema";
 import type { TenderInput } from "@/lib/tender";
-import { addPayment, applyDiscount, printBill } from "@/server/services/billing";
 import type { CartLine } from "@/server/services/ordering";
 import { markPickedUp } from "@/server/services/public-order";
 import { closeRegisterShift, listRegisters, openRegisterShift, setShiftQr, toShiftDto, type ShiftDto, type ShiftQr } from "@/server/services/registers";
@@ -16,15 +14,6 @@ import { payOrderAtTill, quickSale, type PayOrderInput, type QuickSaleInput, typ
 const ROLES: EmployeeRole[] = ["cashier", "manager", "admin"];
 const MAX_LINES = 60;
 const MAX_QTY = 99;
-
-function revalidate(sessionId?: number) {
-  revalidatePath("/cashier");
-  revalidatePath("/pda");
-  if (sessionId) {
-    revalidatePath(`/cashier/s/${sessionId}`);
-    revalidatePath(`/pda/s/${sessionId}`);
-  }
-}
 
 const posInt = (v: unknown): number => {
   const n = Number(v);
@@ -183,42 +172,6 @@ export async function handedOverAction(sessionId: number): Promise<ActionResult>
     if (!posInt(sessionId)) throw new Error("Μη έγκυρη παραγγελία");
     await markPickedUp(sessionId);
     return undefined;
-  });
-}
-
-/* --------------------- Παλιός λογαριασμός (/cashier/s/[id]) --------------------- */
-
-/** Έκπτωση σε ανοιχτό λογαριασμό: μόνο υπεύθυνος ή διαχειριστής. */
-export async function applyDiscountAction(sessionId: number, discountCents: number, reason: string): Promise<ActionResult> {
-  return run(async () => {
-    const user = await requireRole("manager", "admin");
-    await applyDiscount(sessionId, discountCents, reason, user.id);
-    revalidate(sessionId);
-    return undefined;
-  });
-}
-
-export async function printBillAction(sessionId: number): Promise<ActionResult> {
-  return run(async () => {
-    const user = await requireRole(...ROLES);
-    await printBill(sessionId, user.id);
-    revalidate(sessionId);
-    return undefined;
-  });
-}
-
-/** Πληρωμή (και μερική) σε ανοιχτό λογαριασμό: χρεώνεται στη βάρδια του ταμείου αυτής της συσκευής. */
-export async function addPaymentAction(
-  sessionId: number,
-  input: { method: PaymentMethod; amountCents: number; tenderedCents?: number },
-): Promise<ActionResult<{ closed: boolean; changeCents: number; paymentId: number }>> {
-  return run(async () => {
-    const user = await requireRole(...ROLES);
-    const { register } = await deviceRegister();
-    if (!register?.openShift) throw new Error("Άνοιξε βάρδια στο ταμείο πρώτα");
-    const res = await addPayment(sessionId, { method: input.method, amountCents: input.amountCents, tenderedCents: input.tenderedCents }, user.id, { cashSessionId: register.openShift.id });
-    revalidate(sessionId);
-    return { closed: res.closed, changeCents: res.changeCents, paymentId: res.payment.id };
   });
 }
 

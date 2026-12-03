@@ -78,9 +78,6 @@ export function QrClient({
         }
         actions={
           <>
-            <Link href="/admin/qr/tables" className="btn-secondary btn-sm" data-testid="table-qr-link">
-              QR τραπεζιών
-            </Link>
             <a href={qrDataUrl} download="nido-qr-order.png" className="btn-secondary btn-sm">
               Λήψη PNG
             </a>

@@ -7,7 +7,7 @@ import { listRegisters, openRegisterShift, setShiftQr, upsertRegister } from "@/
 import { listPendingForTill, payOrderAtTill, qrRouting, quickSale, tillSnapshot, type TillEmployee } from "@/server/services/till";
 import { getPublicOrder } from "@/server/services/public-order";
 import { openSession } from "@/server/services/ordering";
-import { getFloor } from "@/server/services/floor";
+import { findOpenSessionForTable } from "@/server/services/floor";
 import { placeQrOrder } from "@/server/services/public-order";
 
 let cashier: TillEmployee;
@@ -111,10 +111,7 @@ describe("2 ταμεία · 2 μπαρ · 1 κουζίνα", () => {
     // Το προσωπικό που ανοίγει το τραπέζι δεν «πέφτει» πάνω σε λογαριασμό πελάτη QR.
     const staff = await openSession({ tableId: p3.id }, cashier.id);
     expect([r.sessionId, r2.sessionId]).not.toContain(staff.id);
-    const floor = await getFloor();
-    const p3Floor = floor.areas.flatMap((a) => a.tables).find((t) => t.id === p3.id)!;
-    expect(p3Floor.session?.id).toBe(staff.id);
-    expect(floor.takeaway.find((t) => t.id === r.sessionId)?.label).toBe(`#${r.code} Μαρία · Π3`);
+    expect((await findOpenSessionForTable(p3.id))?.id).toBe(staff.id);
 
     // Πληρωμή στο Ταμείο 2 με βομβητή: κλείνει μόνο ο λογαριασμός της Μαρίας, ο πελάτης βλέπει «πληρώθηκε».
     const due = (await listPendingForTill(reg2)).find((o) => o.sessionId === r.sessionId)!.dueCents;

@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useRef, useState } from "react";
 import { Badge, Modal, Money } from "@/components/ui";
 import { DiscountModal } from "@/components/ops/discount-modal";
@@ -229,11 +228,6 @@ function PayOrder({
           />
           <p className="text-xs text-ink-3 mt-1">Δώσε βομβητή στον πελάτη· η κουζίνα/μπαρ θα τον δει στην παραγγελία.</p>
         </div>
-        {!order.qr && (
-          <Link href={`/cashier/s/${order.sessionId}`} className="text-sm underline text-ink-2">
-            Αναλυτικός λογαριασμός (μερική πληρωμή, εκτύπωση)
-          </Link>
-        )}
       </div>
       <PayPanel totalCents={dueCents} pending={pending} onConfirm={pay} onBack={onBack} backLabel="Λίστα" singleMethod={payOpts?.singleMethod} irisQrUrl={payOpts?.irisQrUrl}>
         <div className="text-sm space-y-1">

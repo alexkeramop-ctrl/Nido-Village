@@ -4,7 +4,7 @@ import { getDb, schema } from "@/db";
 import { seeded, employeeByName, productByName, ingredientByName, modifierByName, tableByName } from "./helpers";
 import { openSession, sendRound, voidItem, getKdsTickets, bumpOrder, cancelSession } from "@/server/services/ordering";
 import { getSessionDetail, addPayment, applyDiscount, printBill, listSessionsForCashier } from "@/server/services/billing";
-import { getFloor } from "@/server/services/floor";
+import { findOpenSessionForTable } from "@/server/services/floor";
 import { drainQueue } from "@/server/printing/queue";
 import { num } from "@/server/money";
 
@@ -74,11 +74,11 @@ describe("order flow", () => {
     expect(fd[0].kind).toBe("order_slip_8_6");
     expect(fd[0].status).toBe("not_required");
 
-    // floor shows the open table with totals
-    const floor = await getFloor();
-    const t = floor.areas.flatMap((a) => a.tables).find((x) => x.id === table.id)!;
-    expect(t.session?.totalCents).toBe(2650);
-    expect(t.session?.itemCount).toBe(5);
+    // the open bill has the right totals
+    const open = (await getSessionDetail(session.id))!;
+    expect(open.totals.totalCents).toBe(2650);
+    expect(open.items.reduce((n, i) => n + i.qty, 0)).toBe(5);
+    expect((await findOpenSessionForTable(table.id))?.id).toBe(session.id);
 
     // queue worker prints console jobs
     await drainQueue();
@@ -156,16 +156,14 @@ describe("order flow", () => {
     expect(receiptJobs).toHaveLength(0);
 
     // table is free again
-    const floor = await getFloor();
-    expect(floor.areas.flatMap((a) => a.tables).find((x) => x.id === table.id)!.session).toBeNull();
+    expect(await findOpenSessionForTable(table.id)).toBeUndefined();
     await expect(sendRound(s.id, [{ productId: 1, qty: 1 }], waiter.id)).rejects.toThrow(/κλείσει/);
   });
 
   it("takeaway session requires a label and can be cancelled when empty", async () => {
     await expect(openSession({ orderType: "takeaway" }, waiter.id)).rejects.toThrow();
     const s = await openSession({ orderType: "takeaway", label: "Κώστας" }, waiter.id);
-    const floor = await getFloor();
-    expect(floor.takeaway.map((t) => t.label)).toContain("Κώστας");
+    expect((await getSessionDetail(s.id))!.label).toBe("Κώστας");
     await cancelSession(s.id, "Δεν ήρθε", waiter.id);
     const d = (await getSessionDetail(s.id))!;
     expect(d.status).toBe("cancelled");

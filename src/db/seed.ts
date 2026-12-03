@@ -33,7 +33,7 @@ export async function seedDemo(db: Db): Promise<boolean> {
   if ((existing[0]?.n ?? 0) > 0) return false;
 
   const emp = (name: string, role: schema.EmployeeRole, pin: string) => ({ name, role, pinHash: hashPin(pin), pinEncrypted: encryptPin(pin) });
-  // Online (π.χ. pda.nidovillage.gr): με NIDO_ADMIN_PIN ο διαχειριστής παίρνει αυτό το PIN και οι υπόλοιποι demo υπάλληλοι
+  // Online (π.χ. pos.nidovillage.gr): με NIDO_ADMIN_PIN ο διαχειριστής παίρνει αυτό το PIN και οι υπόλοιποι demo υπάλληλοι
   // τυχαία PIN (φαίνονται στο /admin/staff), ώστε να μη δουλεύουν τα γνωστά demo PIN 1234/4444/… .
   const pins = demoPins(process.env.NIDO_ADMIN_PIN);
   await db.insert(schema.employees).values([

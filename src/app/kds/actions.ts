@@ -15,7 +15,6 @@ export async function setItemStatusAction(itemId: number, status: "preparing" | 
     const row = await setItemStatus(itemId, status);
     if (!row) throw new Error("Το είδος δεν βρέθηκε ή έχει ακυρωθεί");
     revalidatePath("/kds");
-    revalidatePath(`/pda/s/${row.sessionId}`);
     return undefined;
   });
 }

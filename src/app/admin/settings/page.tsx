@@ -13,6 +13,7 @@ import { SettingsForm } from "./settings-form";
 import { VatTable } from "./vat-table";
 import { WrappSection } from "./wrapp-section";
 import { IrisSection } from "./iris-section";
+import { AreasSection } from "./areas-section";
 import { wrappSetupStatus } from "@/server/fiscal/wrapp";
 import { getWrappSettings, listRecentReceipts } from "@/server/services/fiscal";
 
@@ -24,13 +25,13 @@ export default async function SettingsPage() {
     getSettings(),
     listVatRates(),
     listRegisters(true),
-    listAreas(),
+    listAreas(true),
     listStations(),
     getWrappSettings(),
     listRecentReceipts(30),
   ]);
   const stationName = new Map(stations.map((st) => [st.id, st.name]));
-  const areaOptions = areas.map((a) => ({ id: a.id, name: a.name, barName: a.barStationId ? (stationName.get(a.barStationId) ?? null) : null }));
+  const areaOptions = areas.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, barName: a.barStationId ? (stationName.get(a.barStationId) ?? null) : null }));
   const cloud = publisherStatus();
   const mode = process.env.NIDO_MODE === "cloud" ? "cloud" : "store";
   return (
@@ -42,6 +43,10 @@ export default async function SettingsPage() {
           registers={registers.map((r) => ({ id: r.id, name: r.name, sort: r.sort, active: r.active, openShift: r.openShift !== null, areaId: r.areaId, areaName: r.areaName, receiptStationId: r.receiptStationId }))}
           areas={areaOptions}
           receiptStations={stations.filter((st) => st.kind === "receipt").map((st) => ({ id: st.id, name: st.name }))}
+        />
+        <AreasSection
+          areas={areas.map((a) => ({ id: a.id, name: a.name, sort: a.sort, active: a.active, barStationId: a.barStationId }))}
+          bars={stations.filter((st) => st.kind === "bar").map((st) => ({ id: st.id, name: st.name }))}
         />
         <WrappSection status={wrappSetupStatus()} settings={wrapp} receipts={receipts} />
         <IrisSection assetId={settings.irisQrAssetId} />

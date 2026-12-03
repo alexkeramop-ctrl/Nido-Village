@@ -39,6 +39,5 @@ export async function deleteGroupAction(id: number) {
     await deleteModifierGroup(id);
     revalidatePath("/admin/modifiers");
     revalidatePath("/admin/menu");
-    revalidatePath("/pda");
   });
 }

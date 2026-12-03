@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 
 /** Η δημόσια διεύθυνση της εφαρμογής. Αλλάζει με τη μεταβλητή NIDO_PUBLIC_URL (π.χ. για άλλο domain). */
 export function siteUrl(): URL {
-  const fallback = "https://pda.nidovillage.gr";
+  const fallback = "https://pos.nidovillage.gr";
   try {
     return new URL(process.env.NIDO_PUBLIC_URL || fallback);
   } catch {

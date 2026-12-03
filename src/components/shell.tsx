@@ -5,7 +5,6 @@ import { logoutAction } from "@/app/login/actions";
 import { Mark } from "@/components/brand";
 
 const NAV: { href: string; label: string; roles: string[] }[] = [
-  // Self-service: η οθόνη σερβιτόρου (/pda) υπάρχει ακόμη αλλά δεν εμφανίζεται πια στο μενού.
   { href: "/cashier", label: "Ταμείο", roles: ["cashier", "manager", "admin"] },
   { href: "/kds", label: "Κουζίνα & Μπαρ", roles: ["manager", "admin"] },
   // Ημερολόγιο εκδηλώσεων για το προσωπικό (μόνο ανάγνωση). Υπεύθυνος και διαχειριστής το έχουν στη Διαχείριση.

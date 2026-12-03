@@ -1,4 +1,4 @@
-# Nido Village PDA στο Cloudflare Workers (pda.nidovillage.gr)
+# Nido Village POS στο Cloudflare Workers (pos.nidovillage.gr)
 
 Build με OpenNext (`@opennextjs/cloudflare`). Η βάση είναι η Supabase «Nido Vilage» μέσω **Hyperdrive**.
 
@@ -25,8 +25,8 @@ Build με OpenNext (`@opennextjs/cloudflare`). Η βάση είναι η Supaba
    Αποδείξεις myDATA μέσω Wrapp: Secret `WRAPP_API_KEY`, Secret `WRAPP_EMAIL` (ή `WRAPP_USER_ID`) και Text `WRAPP_ENV`
    (`staging` = δοκιμαστικό, `production` = πραγματικές αποδείξεις· χωρίς τιμή μένει στο staging). Έλεγχος: Ρυθμίσεις →
    «Αποδείξεις myDATA (Wrapp)» → «Έλεγχος σύνδεσης Wrapp». Η έκδοση αποδείξεων από το ταμείο δεν είναι ακόμη ενεργή.
-6. Re-deploy. Το `pda.nidovillage.gr` (route `custom_domain` στο wrangler.jsonc) στήνεται αυτόματα.
-7. Έλεγχος: `https://pda.nidovillage.gr/api/health` → `{"ok":true}`.
+6. Re-deploy. Τα `pos.nidovillage.gr` (κύριο) και `pda.nidovillage.gr` (παλιό, για QR που έχουν ήδη τυπωθεί) είναι routes `custom_domain` στο wrangler.jsonc και στήνονται αυτόματα (DNS + πιστοποιητικό).
+7. Έλεγχος: `https://pos.nidovillage.gr/api/health` → `{"ok":true}`.
 
 ## Αμέσως μετά το πρώτο άνοιγμα
 Μπείτε με το `NIDO_ADMIN_PIN` → `/admin/staff`: μετονομάστε/διαγράψτε τους demo υπαλλήλους και βάλτε τους πραγματικούς.

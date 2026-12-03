@@ -149,3 +149,15 @@ export async function removeIrisQrAction() {
     revalidatePath("/cashier");
   });
 }
+
+/** Χώρος του καταστήματος και το μπαρ του (για τα ροφήματα των ταμείων του χώρου). */
+export async function saveAreaAction(input: { id?: number; name: string; sort?: number; active: boolean; barStationId: number | null }) {
+  return run(async () => {
+    await requireRole("admin");
+    const { upsertArea } = await import("@/server/services/floor");
+    const barStationId = Number.isInteger(input.barStationId) && Number(input.barStationId) > 0 ? Number(input.barStationId) : null;
+    await upsertArea({ id: input.id, name: String(input.name ?? ""), sort: Number.isFinite(input.sort) ? input.sort : undefined, active: !!input.active, barStationId });
+    revalidatePath("/admin/settings");
+    revalidatePath("/cashier");
+  });
+}
