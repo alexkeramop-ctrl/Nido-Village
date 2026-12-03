@@ -56,3 +56,12 @@ export async function saveVatRateAction(input: { id?: number; name: string; rate
     revalidatePath("/admin/menu");
   });
 }
+
+/** Έλεγχος σύνδεσης με τη Wrapp (πάροχος αποδείξεων myDATA). Μόνο ανάγνωση: δεν εκδίδει τίποτα. */
+export async function checkWrappAction() {
+  return run(async () => {
+    await requireRole("admin");
+    const { wrappConnectionCheck } = await import("@/server/fiscal/wrapp");
+    return wrappConnectionCheck();
+  });
+}

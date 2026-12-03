@@ -11,6 +11,8 @@ import { listStations } from "@/server/services/printers";
 import { RegistersTable } from "./registers-table";
 import { SettingsForm } from "./settings-form";
 import { VatTable } from "./vat-table";
+import { WrappSection } from "./wrapp-section";
+import { wrappSetupStatus } from "@/server/fiscal/wrapp";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,7 @@ export default async function SettingsPage() {
           registers={registers.map((r) => ({ id: r.id, name: r.name, sort: r.sort, active: r.active, openShift: r.openShift !== null, areaId: r.areaId, areaName: r.areaName }))}
           areas={areaOptions}
         />
+        <WrappSection status={wrappSetupStatus()} />
         <VatTable rates={vatRates.map((v) => ({ id: v.id, name: v.name, ratePct: Number(v.ratePct), mydataCategory: v.mydataCategory, active: v.active }))} />
         <Section title="Σύνδεση cloud">
           <div className="space-y-3 text-sm">

@@ -11,7 +11,10 @@
   },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "nido-pda-app" }],
   "vars": {
-    "NIDO_MODE": "store"
+    "NIDO_MODE": "store",
+    // Wrapp (αποδείξεις myDATA): "staging" = δοκιμαστικό, "production" = πραγματικές αποδείξεις.
+    // Το κλειδί και το email ΔΕΝ μπαίνουν εδώ: είναι Secrets στο Cloudflare (WRAPP_API_KEY, WRAPP_EMAIL).
+    "WRAPP_ENV": "staging"
   },
   "observability": { "enabled": true },
   // Ο κώδικας τρέχει κοντά στη βάση (Φρανκφούρτη): κάθε σελίδα κάνει πολλά ερωτήματα, οπότε γλιτώνει τις διαδρομές.
@@ -27,5 +30,5 @@
       "localConnectionString": "postgres://nido:nido@127.0.0.1:5432/nido"
     }
   ]
-  // Μυστικά (Settings → Variables and Secrets, τύπος Secret): NIDO_SECRET, NIDO_ADMIN_PIN, ANTHROPIC_API_KEY (ανάγνωση τιμολογίων).
+  // Μυστικά (Settings → Variables and Secrets, τύπος Secret): NIDO_SECRET, NIDO_ADMIN_PIN, ANTHROPIC_API_KEY (ανάγνωση τιμολογίων), WRAPP_API_KEY + WRAPP_EMAIL (αποδείξεις myDATA· WRAPP_ENV=staging|production).
 }

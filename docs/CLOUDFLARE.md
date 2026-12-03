@@ -22,6 +22,9 @@ Build με OpenNext (`@opennextjs/cloudflare`). Η βάση είναι η Supaba
    δουλεύουν: οι υπόλοιποι demo υπάλληλοι παίρνουν τυχαία PIN (φαίνονται στο /admin/staff) και δεν φτιάχνεται demo συνεταίρος.
    Προαιρετικό Secret `ANTHROPIC_API_KEY` (κλειδί από console.anthropic.com): ενεργοποιεί την «Ανάγνωση τιμολογίου» στην
    Αποθήκη › Παραλαβή. Χωρίς αυτό το κουμπί μένει ανενεργό και η παραλαβή γίνεται χειροκίνητα.
+   Αποδείξεις myDATA μέσω Wrapp: Secret `WRAPP_API_KEY`, Secret `WRAPP_EMAIL` (ή `WRAPP_USER_ID`) και Text `WRAPP_ENV`
+   (`staging` = δοκιμαστικό, `production` = πραγματικές αποδείξεις· χωρίς τιμή μένει στο staging). Έλεγχος: Ρυθμίσεις →
+   «Αποδείξεις myDATA (Wrapp)» → «Έλεγχος σύνδεσης Wrapp». Η έκδοση αποδείξεων από το ταμείο δεν είναι ακόμη ενεργή.
 6. Re-deploy. Το `pda.nidovillage.gr` (route `custom_domain` στο wrangler.jsonc) στήνεται αυτόματα.
 7. Έλεγχος: `https://pda.nidovillage.gr/api/health` → `{"ok":true}`.
 
