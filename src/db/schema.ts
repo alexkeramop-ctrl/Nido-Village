@@ -20,6 +20,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { FloorPlan } from "@/lib/floor-plan";
 
@@ -54,6 +55,8 @@ export const employees = pgTable("employees", {
   active: boolean().notNull().default(true),
   /** Διαγραμμένος (κρύβεται παντού, μένει μόνο για το ιστορικό πωλήσεων). */
   deletedAt: ts(),
+  /** Κωδικός ταμείου: με αυτό το PIN ανοίγει ΜΟΝΟ αυτό το ταμείο (χωρίς επιλογή/αλλαγή ταμείου). */
+  registerId: integer().references((): AnyPgColumn => registers.id),
   createdAt: ts().notNull().defaultNow(),
 });
 
@@ -147,6 +150,8 @@ export const categories = pgTable("categories", {
   color: text().notNull().default("#0f766e"),
   printStationId: integer().references(() => printStations.id),
   active: boolean().notNull().default(true),
+  /** Εισιτήρια εισόδου: σε κάθε πώληση τυπώνεται εισιτήριο με την ώρα εισόδου. */
+  ticket: boolean().notNull().default(false),
 });
 
 export const products = pgTable(
@@ -328,7 +333,7 @@ export const orderItemModifiers = pgTable("order_item_modifiers", {
 /* ------------------------------------------------------------------ */
 
 export type PrintJobStatus = "queued" | "printing" | "done" | "failed";
-export type PrintJobKind = "kitchen_ticket" | "void_ticket" | "bill" | "receipt" | "test" | "report";
+export type PrintJobKind = "kitchen_ticket" | "void_ticket" | "bill" | "receipt" | "entry_ticket" | "test" | "report";
 
 export const printJobs = pgTable(
   "print_jobs",
@@ -368,6 +373,8 @@ export const registers = pgTable("registers", {
   areaId: integer().references(() => areas.id),
   /** Ο εκτυπωτής των αποδείξεων αυτού του ταμείου. null = ο πρώτος εκτυπωτής αποδείξεων. */
   receiptStationId: integer().references(() => printStations.id),
+  /** Πουλά μόνο αυτές τις κατηγορίες (π.χ. το «Πάρκο» μόνο εισιτήρια). null = όλο το μενού. */
+  categoryIds: jsonb().$type<number[]>(),
   createdAt: ts().notNull().defaultNow(),
 });
 

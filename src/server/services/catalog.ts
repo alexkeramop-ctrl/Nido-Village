@@ -38,6 +38,7 @@ export async function upsertCategory(input: {
   color?: string;
   printStationId?: number | null;
   active?: boolean;
+  ticket?: boolean;
 }) {
   const db = await getDb();
   const values = {
@@ -46,6 +47,7 @@ export async function upsertCategory(input: {
     color: input.color ?? "#0f766e",
     printStationId: input.printStationId ?? null,
     active: input.active ?? true,
+    ...(input.ticket !== undefined ? { ticket: input.ticket } : {}),
   };
   if (!values.name) throw new Error("Απαιτείται όνομα κατηγορίας");
   const [row] = input.id
@@ -193,6 +195,7 @@ export async function getMenu() {
     id: c.id,
     name: c.name,
     color: c.color,
+    ticket: c.ticket,
     products: c.products.map((p) => ({
       id: p.id,
       name: p.name,

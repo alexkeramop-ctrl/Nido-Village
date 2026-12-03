@@ -3,7 +3,7 @@ import { InfoBox, PageHeader, Section } from "@/components/admin/common";
 import { fmtDateTime } from "@/components/admin/format";
 import { requirePageUser } from "@/server/page-auth";
 import { publisherStatus } from "@/server/cloud/publisher";
-import { listVatRates } from "@/server/services/catalog";
+import { listCategories, listVatRates } from "@/server/services/catalog";
 import { getSettings } from "@/server/services/settings";
 import { listRegisters } from "@/server/services/registers";
 import { listAreas } from "@/server/services/floor";
@@ -14,6 +14,7 @@ import { VatTable } from "./vat-table";
 import { WrappSection } from "./wrapp-section";
 import { IrisSection } from "./iris-section";
 import { AreasSection } from "./areas-section";
+import { TillCodesSection } from "./till-codes-section";
 import { wrappSetupStatus } from "@/server/fiscal/wrapp";
 import { getWrappSettings, listRecentReceipts } from "@/server/services/fiscal";
 
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await requirePageUser("admin");
-  const [settings, vatRates, registers, areas, stations, wrapp, receipts] = await Promise.all([
+  const [settings, vatRates, registers, areas, stations, wrapp, receipts, categories] = await Promise.all([
     getSettings(),
     listVatRates(),
     listRegisters(true),
@@ -29,6 +30,7 @@ export default async function SettingsPage() {
     listStations(),
     getWrappSettings(),
     listRecentReceipts(30),
+    listCategories(),
   ]);
   const stationName = new Map(stations.map((st) => [st.id, st.name]));
   const areaOptions = areas.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, barName: a.barStationId ? (stationName.get(a.barStationId) ?? null) : null }));
@@ -40,10 +42,22 @@ export default async function SettingsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <SettingsForm settings={settings} />
         <RegistersTable
-          registers={registers.map((r) => ({ id: r.id, name: r.name, sort: r.sort, active: r.active, openShift: r.openShift !== null, areaId: r.areaId, areaName: r.areaName, receiptStationId: r.receiptStationId }))}
+          registers={registers.map((r) => ({
+            id: r.id,
+            name: r.name,
+            sort: r.sort,
+            active: r.active,
+            openShift: r.openShift !== null,
+            areaId: r.areaId,
+            areaName: r.areaName,
+            receiptStationId: r.receiptStationId,
+            categoryIds: r.categoryIds,
+          }))}
+          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
           areas={areaOptions}
           receiptStations={stations.filter((st) => st.kind === "receipt").map((st) => ({ id: st.id, name: st.name }))}
         />
+        <TillCodesSection />
         <AreasSection
           areas={areas.map((a) => ({ id: a.id, name: a.name, sort: a.sort, active: a.active, barStationId: a.barStationId }))}
           bars={stations.filter((st) => st.kind === "bar").map((st) => ({ id: st.id, name: st.name }))}

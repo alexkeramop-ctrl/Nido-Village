@@ -22,6 +22,7 @@ export default async function MenuPage() {
         sort: c.sort,
         color: c.color,
         printStationId: c.printStationId,
+        ticket: c.ticket,
         stationName: c.printStation?.name ?? null,
         active: c.active,
       }))}

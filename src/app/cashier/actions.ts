@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { requireRole } from "@/server/auth";
 import { run, type ActionResult } from "@/server/action";
 import { REGISTER_COOKIE } from "@/server/register-cookie";
+import { assertRegisterAllowed, assertShiftAllowed, boundRegisterId } from "@/server/services/device-register";
 import type { EmployeeRole } from "@/db/schema";
 import type { TenderInput } from "@/lib/tender";
 import type { CartLine } from "@/server/services/ordering";
@@ -30,7 +31,8 @@ const cents = (v: unknown): number => {
 /** Η συσκευή «δένεται» με ένα ταμείο (cookie 1 έτους). null = αλλαγή ταμείου. Ξαναφορτώνει σκόπιμα τη σελίδα. */
 export async function selectRegisterAction(registerId: number | null): Promise<ActionResult> {
   return run(async () => {
-    await requireRole(...ROLES);
+    const user = await requireRole(...ROLES);
+    if (await boundRegisterId(user.id)) throw new Error("Αυτός ο κωδικός ανοίγει μόνο το δικό του ταμείο.");
     const store = await cookies();
     if (registerId === null) {
       store.delete(REGISTER_COOKIE);
@@ -55,6 +57,7 @@ function cleanQrInput(qr: ShiftQr | null | undefined): ShiftQr | undefined {
 export async function openShiftAction(registerId: number, openingFloatCents: number, qr?: ShiftQr | null): Promise<ActionResult<{ id: number }>> {
   return run(async () => {
     const user = await requireRole(...ROLES);
+    await assertRegisterAllowed(user.id, posInt(registerId));
     const row = await openRegisterShift(posInt(registerId), cents(openingFloatCents), user.id, cleanQrInput(qr));
     revalidatePath("/cashier");
     return { id: row.id };
@@ -65,6 +68,7 @@ export async function openShiftAction(registerId: number, openingFloatCents: num
 export async function setShiftQrAction(cashSessionId: number, qr: ShiftQr): Promise<ActionResult<ShiftQr>> {
   return run(async () => {
     const user = await requireRole(...ROLES);
+    await assertShiftAllowed(user.id, posInt(cashSessionId));
     const clean = cleanQrInput(qr);
     if (!clean) throw new Error("Δεν επιλέχθηκε τίποτα");
     return setShiftQr(posInt(cashSessionId), clean, user.id);
@@ -78,6 +82,7 @@ export async function setShiftQrAction(cashSessionId: number, qr: ShiftQr): Prom
 export async function closeShiftAction(cashSessionId: number, countedCashCents: number, notes?: string): Promise<ActionResult<ShiftDto>> {
   return run(async () => {
     const user = await requireRole(...ROLES);
+    await assertShiftAllowed(user.id, posInt(cashSessionId));
     const summary = await closeRegisterShift(posInt(cashSessionId), cents(countedCashCents), user.id, notes ? String(notes).slice(0, 300) : null);
     return toShiftDto(summary);
   });
@@ -126,6 +131,7 @@ function cleanBuzzer(v: unknown): number | null {
 export async function quickSaleAction(input: QuickSaleInput): Promise<ActionResult<SaleResult>> {
   return run(async () => {
     const user = await requireRole(...ROLES);
+    await assertShiftAllowed(user.id, posInt(input?.cashSessionId));
     return quickSale(
       {
         cashSessionId: posInt(input?.cashSessionId),
@@ -148,6 +154,7 @@ export async function quickSaleAction(input: QuickSaleInput): Promise<ActionResu
 export async function payOrderAtTillAction(input: PayOrderInput): Promise<ActionResult<SaleResult>> {
   return run(async () => {
     const user = await requireRole(...ROLES);
+    await assertShiftAllowed(user.id, posInt(input?.cashSessionId));
     return payOrderAtTill(
       {
         sessionId: posInt(input?.sessionId),

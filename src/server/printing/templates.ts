@@ -124,6 +124,32 @@ export function buzzerSlip(i: { stationName: string; buzzerNo: number; orderName
   return t.doc();
 }
 
+/** Πόσες ώρες ισχύει ένα εισιτήριο, από το όνομά του («Παιδί 2 ώρες» → 2). null = χωρίς όριο. */
+export function ticketHours(name: string): number | null {
+  const m = name.match(/(\d+(?:[.,]\d+)?)\s*(?:ώρ|ωρ|h\b)/i);
+  const h = m ? Number(m[1].replace(",", ".")) : NaN;
+  return Number.isFinite(h) && h > 0 && h <= 24 ? h : null;
+}
+
+/** Εισιτήριο εισόδου (πάρκο): ώρα εισόδου και, για εισιτήρια με ώρες, ώρα λήξης. Ένα κομμάτι ανά πώληση. */
+export function entryTicket(i: { venueName: string; registerName: string; saleNo: number; time: Date; lines: { qty: number; name: string }[] }): TicketDoc {
+  const t = new Ticket();
+  t.text(i.venueName, { align: "center", bold: true });
+  t.title("ΕΙΣΙΤΗΡΙΟ");
+  t.center(i.registerName);
+  t.hr("=");
+  for (const l of i.lines) {
+    t.text(`${l.qty} x ${l.name}`, { bold: true, size: 2 });
+    const h = ticketHours(l.name);
+    if (h) t.text(`   έως ${fmtTime(new Date(i.time.getTime() + h * 3600_000))}`, { bold: true });
+  }
+  t.hr();
+  t.row("Είσοδος", fmtDateTime(i.time), { bold: true });
+  t.center(`Αρ. ${i.saleNo}`);
+  t.cut();
+  return t.doc();
+}
+
 export type BillLine = { qty: number; name: string; modifiers: string[]; lineTotalCents: number };
 export type VatBreakdown = { ratePct: number; netCents: number; vatCents: number; grossCents: number }[];
 

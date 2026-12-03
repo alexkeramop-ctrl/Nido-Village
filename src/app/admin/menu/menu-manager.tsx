@@ -5,7 +5,7 @@ import { FormModal, PageHeader, Section, TableWrap, Toggle, formValues, useActio
 import { centsToInput } from "@/components/admin/format";
 import { deleteCategoryAction, deleteProductAction, loadKitchenMenuAction, loadStarterMenuAction, saveCategoryAction, saveProductAction, setAvailabilityAction } from "./actions";
 
-type Category = { id: number; name: string; sort: number; color: string; printStationId: number | null; stationName: string | null; active: boolean };
+type Category = { id: number; name: string; sort: number; color: string; printStationId: number | null; stationName: string | null; active: boolean; ticket: boolean };
 type Product = {
   id: number;
   name: string;
@@ -66,6 +66,7 @@ export function MenuManager({
           color: v.str("color") || "#0f766e",
           printStationId: v.intOrNull("printStationId"),
           active: v.bool("active"),
+          ticket: v.bool("ticket"),
         }),
       { success: id ? "Η κατηγορία ενημερώθηκε" : "Η κατηγορία δημιουργήθηκε", onSuccess: () => setCatModal(null) },
     );
@@ -294,7 +295,8 @@ export function MenuManager({
             ))}
           </select>
         </Field>
-        <Toggle name="active" defaultChecked={editingCat?.active ?? true} label="Ενεργή (εμφανίζεται στο PDA)" />
+        <Toggle name="active" defaultChecked={editingCat?.active ?? true} label="Ενεργή (εμφανίζεται στο ταμείο)" />
+        <Toggle name="ticket" defaultChecked={editingCat?.ticket ?? false} label="Εισιτήρια εισόδου (τυπώνεται εισιτήριο με την ώρα εισόδου)" />
       </FormModal>
 
       <FormModal open={prodModal !== null} onClose={() => setProdModal(null)} title={editingProd ? "Επεξεργασία είδους" : "Νέο είδος"} onSubmit={submitProduct} pending={pending} wide>

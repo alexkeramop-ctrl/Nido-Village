@@ -137,3 +137,15 @@ describe("migration 0009_fiscal_wrapp", () => {
     await pg.close();
   });
 });
+
+// Η 0010 (κωδικοί ταμείων, «πουλά μόνο», εισιτήρια): μόνο προσθετική.
+describe("migration 0010_till_codes_tickets", () => {
+  it("είναι μόνο προσθετική· οι υπάρχουσες κατηγορίες δεν γίνονται εισιτήρια", () => {
+    const sql = readFileSync("drizzle/0010_till_codes_tickets.sql", "utf8");
+    expect(sql.replace(/ON DELETE no action ON UPDATE no action/g, "")).not.toMatch(/\bDROP\b|\bDELETE\b|\bUPDATE\b|\bTRUNCATE\b|ALTER COLUMN|RENAME/i);
+    for (const stmt of statements("0010_till_codes_tickets.sql")) {
+      expect(stmt).toMatch(/^(ALTER TABLE "\w+" ADD (COLUMN|CONSTRAINT)|CREATE (UNIQUE )?INDEX)/);
+      if (/ADD COLUMN/.test(stmt) && /NOT NULL/.test(stmt)) expect(stmt).toMatch(/DEFAULT false/);
+    }
+  });
+});

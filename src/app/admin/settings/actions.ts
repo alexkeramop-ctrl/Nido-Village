@@ -35,7 +35,7 @@ export async function saveSettingsAction(input: {
   });
 }
 
-export async function saveRegisterAction(input: { id?: number; name: string; sort?: number; active: boolean; areaId?: number | null; receiptStationId?: number | null }) {
+export async function saveRegisterAction(input: { id?: number; name: string; sort?: number; active: boolean; areaId?: number | null; receiptStationId?: number | null; categoryIds?: number[] }) {
   return run(async () => {
     const user = await requireRole("admin");
     const idOrNull = (v: number | null | undefined) => (v === undefined ? undefined : Number.isInteger(v) && Number(v) > 0 ? Number(v) : null);
@@ -47,6 +47,7 @@ export async function saveRegisterAction(input: { id?: number; name: string; sor
         active: !!input.active,
         areaId: idOrNull(input.areaId),
         receiptStationId: idOrNull(input.receiptStationId),
+        categoryIds: Array.isArray(input.categoryIds) ? input.categoryIds.slice(0, 100).map(Number) : undefined,
       },
       user.id,
     );
@@ -159,5 +160,19 @@ export async function saveAreaAction(input: { id?: number; name: string; sort?: 
     await upsertArea({ id: input.id, name: String(input.name ?? ""), sort: Number.isFinite(input.sort) ? input.sort : undefined, active: !!input.active, barStationId });
     revalidatePath("/admin/settings");
     revalidatePath("/cashier");
+  });
+}
+
+/** Γρήγορο στήσιμο: κωδικοί για 2 ταμεία μπαρ + πάρκο, ταμείο «Πάρκο», κατηγορία «Εισιτήρια». Τα νέα PIN επιστρέφονται ΜΙΑ φορά. */
+export async function setupTillCodesAction() {
+  return run(async () => {
+    const user = await requireRole("admin");
+    const { setupTillCodes } = await import("@/server/services/setup");
+    const r = await setupTillCodes(user.id);
+    revalidatePath("/admin/settings");
+    revalidatePath("/admin/staff");
+    revalidatePath("/admin/menu");
+    revalidatePath("/cashier");
+    return r;
   });
 }

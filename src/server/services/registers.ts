@@ -57,6 +57,8 @@ export type RegisterRow = {
   areaName: string | null;
   /** Ο εκτυπωτής αποδείξεων του ταμείου (null = ο πρώτος εκτυπωτής αποδείξεων). */
   receiptStationId: number | null;
+  /** Πουλά μόνο αυτές τις κατηγορίες (null = όλο το μενού). */
+  categoryIds: number[] | null;
   openShift: { id: number; openedAt: Date; openedBy: string; openingFloatCents: number; qrAreaIds: number[] | null; qrTakeaway: boolean } | null;
 };
 
@@ -70,6 +72,7 @@ async function queryRegisters(db: DbLike): Promise<RegisterRow[]> {
       areaId: schema.registers.areaId,
       areaName: schema.areas.name,
       receiptStationId: schema.registers.receiptStationId,
+      categoryIds: schema.registers.categoryIds,
       shiftId: schema.cashSessions.id,
       openedAt: schema.cashSessions.openedAt,
       openingFloatCents: schema.cashSessions.openingFloatCents,
@@ -90,6 +93,7 @@ async function queryRegisters(db: DbLike): Promise<RegisterRow[]> {
     areaId: r.areaId,
     areaName: r.areaName,
     receiptStationId: r.receiptStationId,
+    categoryIds: r.categoryIds?.length ? r.categoryIds : null,
     openShift:
       r.shiftId && r.openedAt
         ? { id: r.shiftId, openedAt: r.openedAt, openedBy: r.openedBy ?? "", openingFloatCents: r.openingFloatCents ?? 0, qrAreaIds: r.qrAreaIds ?? null, qrTakeaway: r.qrTakeaway ?? true }
@@ -106,6 +110,15 @@ export async function listRegisters(includeInactive = false): Promise<RegisterRo
     rows = await queryRegisters(db);
   }
   return includeInactive ? rows : rows.filter((r) => r.active);
+}
+
+/** Οι κατηγορίες που πουλά ένα ταμείο: μόνο υπαρκτές, χωρίς διπλά. Κενό = όλο το μενού (null). */
+async function checkCategoryIds(db: DbLike, ids: number[] | null): Promise<number[] | null> {
+  const clean = [...new Set((ids ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!clean.length) return null;
+  const found = await db.select({ id: schema.categories.id }).from(schema.categories).where(inArray(schema.categories.id, clean));
+  if (found.length !== clean.length) throw new Error("Κάποια κατηγορία δεν βρέθηκε");
+  return clean;
 }
 
 /** Ελέγχει ότι ο εκτυπωτής υπάρχει και είναι εκτυπωτής αποδείξεων. null = ο πρώτος εκτυπωτής αποδείξεων. */
@@ -125,7 +138,7 @@ async function checkAreaId(db: DbLike, areaId: number | null | undefined): Promi
 }
 
 export async function upsertRegister(
-  input: { id?: number; name: string; sort?: number; active?: boolean; areaId?: number | null; receiptStationId?: number | null },
+  input: { id?: number; name: string; sort?: number; active?: boolean; areaId?: number | null; receiptStationId?: number | null; categoryIds?: number[] | null },
   employeeId: number,
 ) {
   const db = await getDb();
@@ -150,7 +163,9 @@ export async function upsertRegister(
         ? (all.find((r) => r.id === input.id)?.receiptStationId ?? null)
         : null
       : await checkReceiptStation(db, input.receiptStationId);
-  const values = { name, sort: Math.round(input.sort ?? (input.id ? all.find((r) => r.id === input.id)!.sort : all.length + 1)), active, areaId, receiptStationId };
+  const categoryIds =
+    input.categoryIds === undefined ? (input.id ? (all.find((r) => r.id === input.id)?.categoryIds ?? null) : null) : await checkCategoryIds(db, input.categoryIds);
+  const values = { name, sort: Math.round(input.sort ?? (input.id ? all.find((r) => r.id === input.id)!.sort : all.length + 1)), active, areaId, receiptStationId, categoryIds };
   try {
     const [row] = input.id
       ? await db.update(schema.registers).set(values).where(eq(schema.registers.id, input.id)).returning()

@@ -17,7 +17,19 @@ export const dynamic = "force-dynamic";
  */
 export default async function CashierPage() {
   const user = await requirePageUser("cashier", "manager", "admin");
-  const { registers, register } = await deviceRegister();
+  const { registers, register, locked } = await deviceRegister(user.id);
+  if (!register && locked) {
+    return (
+      <Shell user={user} active="/cashier" title="Ταμείο">
+        <main className="flex-1 w-full max-w-md mx-auto p-4">
+          <div className="card p-6 text-center space-y-2">
+            <h1 className="text-xl font-bold">Το ταμείο αυτού του κωδικού είναι ανενεργό</h1>
+            <p className="text-sm text-ink-2">Ζήτησε από τον διαχειριστή να το ενεργοποιήσει (Ρυθμίσεις → Ταμεία) ή να αλλάξει τον κωδικό (Προσωπικό).</p>
+          </div>
+        </main>
+      </Shell>
+    );
+  }
   if (!register) {
     return (
       <Shell user={user} active="/cashier" title="Ταμείο">
@@ -39,11 +51,14 @@ export default async function CashierPage() {
       .map((r) => ({ registerName: r.name, qrAreaIds: r.openShift!.qrAreaIds, qrTakeaway: r.openShift!.qrTakeaway }));
     return (
       <Shell user={user} active="/cashier" title="Ταμείο">
-        <OpenShiftPanel key={register.id} register={{ id: register.id, name: register.name }} canSwitch={registers.length > 1} areas={areas} defaultQr={defaultQr} qrOthers={qrOthers} />
+        <OpenShiftPanel key={register.id} register={{ id: register.id, name: register.name }} canSwitch={!locked && registers.length > 1} areas={areas} defaultQr={defaultQr} qrOthers={qrOthers} />
       </Shell>
     );
   }
-  const [menu, frequentIds, snapshot] = await Promise.all([getMenu(), topProducts(), tillSnapshot(register.id)]);
+  const [fullMenu, frequentIds, snapshot] = await Promise.all([getMenu(), topProducts(), tillSnapshot(register.id)]);
+  // Ταμείο με συγκεκριμένες κατηγορίες (π.χ. «Πάρκο» → μόνο εισιτήρια): δείχνει μόνο αυτές.
+  const menu = register.categoryIds ? fullMenu.filter((c) => register.categoryIds!.includes(c.id)) : fullMenu;
+  const ticketsOnly = menu.length > 0 && menu.every((c) => c.ticket);
   return (
     <Shell user={user} active="/cashier" title="Ταμείο">
       <TillScreen
@@ -56,6 +71,8 @@ export default async function CashierPage() {
         initial={snapshot}
         areas={areas}
         irisQrUrl={settings.irisQrAssetId ? `/api/assets/${settings.irisQrAssetId}` : null}
+        locked={locked}
+        ticketsOnly={ticketsOnly}
       />
     </Shell>
   );

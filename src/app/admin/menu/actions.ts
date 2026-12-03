@@ -5,7 +5,7 @@ import { requireRole } from "@/server/auth";
 import { parseEuroToCents } from "@/server/money";
 import { deleteCategory, deleteProduct, setProductAvailability, upsertCategory, upsertProduct } from "@/server/services/catalog";
 
-export async function saveCategoryAction(input: { id?: number; name: string; sort: number; color: string; printStationId: number | null; active: boolean }) {
+export async function saveCategoryAction(input: { id?: number; name: string; sort: number; color: string; printStationId: number | null; active: boolean; ticket?: boolean }) {
   return run(async () => {
     await requireRole("manager", "admin");
     await upsertCategory(input);

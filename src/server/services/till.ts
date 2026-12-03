@@ -14,7 +14,8 @@ import { isUniqueViolation } from "@/server/util";
 import { planTender, type TenderInput } from "@/lib/tender";
 import type { EmployeeRole, PaymentMethod } from "@/db/schema";
 import { enqueueMany } from "@/server/printing/queue";
-import { buzzerSlip } from "@/server/printing/templates";
+import { buzzerSlip, entryTicket } from "@/server/printing/templates";
+import { getSettings } from "./settings";
 import { closeSessionTx, computeTotals, insertPaymentsTx, issueReceiptForSession, lineTotalCents, retryReceiptsAndPrint } from "./billing";
 import { fiscalActive, openReceiptAlerts } from "./fiscal";
 import { TILL_TYPE_LABEL, loadRoundContext, recordOrderSlip, resolveLines, sendRoundTx, type CartLine } from "./ordering";
@@ -72,14 +73,22 @@ function displayNoOf(s: { id: number; buzzerNo: number | null; pickupCode?: stri
 }
 
 /** Το μπαρ του χώρου του ταμείου (εκεί τυπώνονται τα ροφήματα των πωλήσεών του). null = το μπαρ του είδους/κατηγορίας. */
-async function registerBarTx(tx: DbLike, registerId: number | null): Promise<number | null> {
-  if (!registerId) return null;
+/** Τα στοιχεία του ταμείου που αφορούν μια πώληση: μπαρ του χώρου, τι πουλά, εκτυπωτής αποδείξεων. */
+async function registerInfoTx(tx: DbLike, registerId: number | null) {
+  if (!registerId) return { bar: null, name: "Ταμείο", categoryIds: null as number[] | null, receiptStationId: null as number | null };
   const [r] = await tx
-    .select({ bar: schema.areas.barStationId })
+    .select({ bar: schema.areas.barStationId, name: schema.registers.name, categoryIds: schema.registers.categoryIds, receiptStationId: schema.registers.receiptStationId })
     .from(schema.registers)
     .leftJoin(schema.areas, eq(schema.areas.id, schema.registers.areaId))
     .where(eq(schema.registers.id, registerId));
-  return r?.bar ?? null;
+  return { bar: r?.bar ?? null, name: r?.name ?? "Ταμείο", categoryIds: r?.categoryIds?.length ? r.categoryIds : null, receiptStationId: r?.receiptStationId ?? null };
+}
+
+/** Το ταμείο πουλά μόνο τις κατηγορίες του (π.χ. το «Πάρκο» μόνο εισιτήρια). */
+function assertRegisterSells(info: { name: string; categoryIds: number[] | null }, products: { name: string; categoryId: number }[]) {
+  if (!info.categoryIds) return;
+  const bad = products.find((p) => !info.categoryIds!.includes(p.categoryId));
+  if (bad) throw new Error(`Το «${info.name}» δεν πουλά «${bad.name}».`);
 }
 
 async function lockOpenShiftTx(tx: DbLike, cashSessionId: number) {
@@ -197,7 +206,9 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
       const existing = await saleByClientRef(tx, clientRef);
       if (existing) return { duplicate: existing };
       const shift = await lockOpenShiftTx(tx, input.cashSessionId);
-      const areaBarStationId = await registerBarTx(tx, shift.registerId);
+      const reg = await registerInfoTx(tx, shift.registerId);
+      assertRegisterSells(reg, resolved.map((r) => r.product));
+      const areaBarStationId = reg.bar;
       if (buzzerNo) await claimBuzzerTx(tx, buzzerNo, null, now);
       const [session] = await tx
         .insert(schema.tableSessions)
@@ -238,6 +249,18 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
         now,
       });
       await insertPaymentsTx(tx, { sessionId: session.id, cashSessionId: shift.id, payments: plan.payments, employeeId: employee.id, now });
+      // Εισιτήρια εισόδου (π.χ. πάρκο): ένα εισιτήριο με την ώρα εισόδου, στον εκτυπωτή αποδείξεων του ταμείου.
+      const tickets = resolved.filter((r) => r.product.category.ticket);
+      if (tickets.length) {
+        const station =
+          round.stations.find((st) => st.id === reg.receiptStationId && st.kind === "receipt") ?? round.stations.filter((st) => st.kind === "receipt").sort((a, b) => a.sort - b.sort)[0];
+        if (station) {
+          const venueName = (await getSettings(tx)).venueName;
+          await enqueueMany(tx, [
+            { station, kind: "entry_ticket", doc: entryTicket({ venueName, registerName: reg.name, saleNo: session.id, time: now, lines: tickets.map((r) => ({ qty: r.line.qty, name: r.product.name })) }) },
+          ]);
+        }
+      }
       await tx.insert(schema.auditLog).values([
         {
           employeeId: employee.id,

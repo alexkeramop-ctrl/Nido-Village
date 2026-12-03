@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { emit } from "@/server/events";
+import type { DbLike } from "@/server/audit";
 
 export type VenueSettings = {
   venueName: string;
@@ -42,8 +43,9 @@ export const DEFAULT_SETTINGS: VenueSettings = {
   irisQrAssetId: null,
 };
 
-export async function getSettings(): Promise<VenueSettings> {
-  const db = await getDb();
+/** Με `db` (π.χ. μέσα σε συναλλαγή) διαβάζει από εκεί: αλλιώς μια ανοιχτή συναλλαγή θα περίμενε άλλη σύνδεση. */
+export async function getSettings(dbOrTx?: DbLike): Promise<VenueSettings> {
+  const db = dbOrTx ?? (await getDb());
   const row = await db.query.settings.findFirst({ where: eq(schema.settings.key, "venue") });
   return { ...DEFAULT_SETTINGS, ...((row?.value as Partial<VenueSettings>) ?? {}) };
 }

@@ -63,8 +63,16 @@ export async function deleteEmployee(employeeId: number, byEmployeeId: number): 
   return "archived";
 }
 
-export async function upsertEmployee(input: { id?: number; name: string; role: EmployeeRole; pin?: string; active?: boolean }) {
+export async function upsertEmployee(input: { id?: number; name: string; role: EmployeeRole; pin?: string; active?: boolean; registerId?: number | null }) {
   const db = await getDb();
+  // Κωδικός ταμείου: μόνο για ταμία και μόνο σε ενεργό ταμείο.
+  let registerId: number | null | undefined = input.registerId;
+  if (registerId !== undefined && registerId !== null) {
+    if (input.role !== "cashier") throw new Error("Κωδικός ταμείου ορίζεται μόνο σε ρόλο «Ταμίας»");
+    const reg = await db.query.registers.findFirst({ where: eq(schema.registers.id, registerId) });
+    if (!reg || !reg.active) throw new Error("Το ταμείο δεν βρέθηκε ή είναι ανενεργό");
+  }
+  if (input.role !== "cashier") registerId = null;
   if (input.pin !== undefined && input.pin !== "" && !/^\d{4,8}$/.test(input.pin)) {
     throw new Error("Το PIN πρέπει να έχει 4 έως 8 ψηφία");
   }
@@ -78,6 +86,7 @@ export async function upsertEmployee(input: { id?: number; name: string; role: E
   if (input.id) {
     const set: Partial<typeof schema.employees.$inferInsert> = { name: input.name, role: input.role };
     if (input.active !== undefined) set.active = input.active;
+    if (registerId !== undefined) set.registerId = registerId;
     if (input.pin) {
       set.pinHash = hashPin(input.pin);
       set.pinEncrypted = encryptPin(input.pin);
@@ -88,7 +97,7 @@ export async function upsertEmployee(input: { id?: number; name: string; role: E
   if (!input.pin) throw new Error("Απαιτείται PIN για νέο υπάλληλο");
   const [row] = await db
     .insert(schema.employees)
-    .values({ name: input.name, role: input.role, pinHash: hashPin(input.pin), pinEncrypted: encryptPin(input.pin), active: input.active ?? true })
+    .values({ name: input.name, role: input.role, pinHash: hashPin(input.pin), pinEncrypted: encryptPin(input.pin), active: input.active ?? true, registerId: registerId ?? null })
     .returning();
   return row;
 }

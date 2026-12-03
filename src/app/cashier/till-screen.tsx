@@ -73,6 +73,8 @@ export function TillScreen({
   initial,
   areas,
   irisQrUrl = null,
+  locked = false,
+  ticketsOnly = false,
 }: {
   register: { id: number; name: string };
   userName: string;
@@ -83,6 +85,10 @@ export function TillScreen({
   areas: QrArea[];
   /** Η εικόνα QR IRIS της επιχείρησης (Ρυθμίσεις), αν υπάρχει. */
   irisQrUrl?: string | null;
+  /** Κωδικός ταμείου: χωρίς αλλαγή ταμείου. */
+  locked?: boolean;
+  /** Ταμείο που πουλά μόνο εισιτήρια (πάρκο): χωρίς βομβητή. */
+  ticketsOnly?: boolean;
 }) {
   const router = useRouter();
   const { toast, element } = useToast();
@@ -382,9 +388,11 @@ export function TillScreen({
           >
             Κλείσιμο ταμείου
           </button>
-          <button type="button" className="btn-ghost btn-sm px-2" onClick={switchRegister} aria-label="Αλλαγή ταμείου" title="Αλλαγή ταμείου">
-            ⇄
-          </button>
+          {!locked && (
+            <button type="button" className="btn-ghost btn-sm px-2" onClick={switchRegister} aria-label="Αλλαγή ταμείου" title="Αλλαγή ταμείου">
+              ⇄
+            </button>
+          )}
         </div>
       </div>
 
@@ -498,8 +506,8 @@ export function TillScreen({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2 p-3 border-b border-line">
-                <div>
+              <div className={`grid ${ticketsOnly ? "grid-cols-1" : "grid-cols-[6.5rem_minmax(0,1fr)]"} gap-2 p-3 border-b border-line`}>
+                <div className={ticketsOnly ? "hidden" : ""}>
                   <label className="label" htmlFor="till-buzzer">
                     Βομβητής
                   </label>

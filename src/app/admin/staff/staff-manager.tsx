@@ -5,11 +5,13 @@ import { FormModal, InfoBox, PageHeader, Section, TableWrap, Toggle, formValues,
 import { fmtDateOnly } from "@/components/admin/format";
 import { deleteEmployeeAction, revealPinAction, saveEmployeeAction } from "./actions";
 
-type Employee = { id: number; name: string; role: string; active: boolean; hasPin: boolean; createdAt: string };
+type Employee = { id: number; name: string; role: string; active: boolean; hasPin: boolean; createdAt: string; registerId: number | null };
+type Register = { id: number; name: string };
 type Role = { value: string; label: string };
 type EmpModal = { mode: "new" } | { mode: "edit"; emp: Employee } | null;
 
-export function StaffManager({ employees, roles, currentUserId }: { employees: Employee[]; roles: Role[]; currentUserId: number }) {
+export function StaffManager({ employees, roles, currentUserId, registers }: { employees: Employee[]; roles: Role[]; currentUserId: number; registers: Register[] }) {
+  const registerName = (id: number | null) => (id ? (registers.find((r) => r.id === id)?.name ?? "—") : null);
   const { run, pending, toastElement } = useActionRunner();
   const [modal, setModal] = useState<EmpModal>(null);
   const [shownPins, setShownPins] = useState<Record<number, string>>({});
@@ -46,7 +48,7 @@ export function StaffManager({ employees, roles, currentUserId }: { employees: E
     const v = formValues(fd);
     const id = modal?.mode === "edit" ? modal.emp.id : undefined;
     const isSelf = id === currentUserId;
-    run(() => saveEmployeeAction({ id, name: v.str("name"), role: v.str("role"), pin: v.str("pin"), active: isSelf ? true : v.bool("active") }), {
+    run(() => saveEmployeeAction({ id, name: v.str("name"), role: v.str("role"), pin: v.str("pin"), active: isSelf ? true : v.bool("active"), registerId: v.intOrNull("registerId") }), {
       success: id ? "Ο υπάλληλος ενημερώθηκε" : "Ο υπάλληλος δημιουργήθηκε",
       onSuccess: () => setModal(null),
     });
@@ -94,6 +96,7 @@ export function StaffManager({ employees, roles, currentUserId }: { employees: E
                   </td>
                   <td>
                     <Badge tone={e.role === "admin" ? "brand" : "neutral"}>{roleLabel(e.role)}</Badge>
+                    {e.registerId && <span className="ml-1.5 text-xs text-ink-2">→ {registerName(e.registerId)}</span>}
                   </td>
                   <td>{e.active ? <Badge tone="ok">Ενεργός</Badge> : <Badge>Ανενεργός</Badge>}</td>
                   <td>
@@ -141,6 +144,16 @@ export function StaffManager({ employees, roles, currentUserId }: { employees: E
             {roles.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Κωδικός ταμείου (μόνο για Ταμία)" hint="Με αυτό το PIN ανοίγει κατευθείαν αυτό το ταμείο, χωρίς επιλογή ή αλλαγή ταμείου.">
+          <select name="registerId" className="input" defaultValue={editing?.registerId ?? ""}>
+            <option value="">— Κανένα (διαλέγει ταμείο) —</option>
+            {registers.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
               </option>
             ))}
           </select>
