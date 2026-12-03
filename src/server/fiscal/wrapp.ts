@@ -7,7 +7,8 @@
  *   WRAPP_EMAIL    (Secret)  το email σύνδεσης ή, αντί γι' αυτό, WRAPP_USER_ID (το Wrapp user id)
  *   WRAPP_ENV      (Text)    "staging" (δοκιμαστικό, προεπιλογή) ή "production" (πραγματικές αποδείξεις)
  *
- * Σε αυτό το στάδιο υπάρχει μόνο ο ΕΛΕΓΧΟΣ σύνδεσης (στοιχεία λογαριασμού, βιβλία παραστατικών, POS). Δεν εκδίδεται τίποτα.
+ * Εδώ: έλεγχος σύνδεσης (λογαριασμός, βιβλία, POS), έκδοση απόδειξης (POST /invoices) και ανάγνωσή της (GET /invoices/:id).
+ * Το τι και πότε εκδίδεται αποφασίζεται στο services/fiscal.ts.
  * Το κλειδί δεν γράφεται ποτέ σε μηνύματα, logs ή απαντήσεις.
  */
 
@@ -25,6 +26,8 @@ export class WrappError extends Error {
     message: string,
     readonly code: string | null = null,
     readonly status: number | null = null,
+    /** true = δεν ξέρουμε αν εκδόθηκε (δίκτυο, 5xx, 429): η επανάληψη γίνεται με ΤΟ ΙΔΙΟ external_id. */
+    readonly uncertain: boolean = false,
   ) {
     super(message);
   }
@@ -59,7 +62,21 @@ export function wrappSetupStatus(env: Record<string, string | undefined> = proce
   };
 }
 
-type ApiErrors = { errors?: { status?: string; title?: string; code?: string; pay_url?: string }[] };
+type ApiError = { status?: string; title?: string; message?: string; code?: string; pay_url?: string };
+type ApiErrors = { status?: string; errors?: ApiError[] };
+
+/**
+ * Πού κρατιέται το JWT ανάμεσα στα αιτήματα. Στο Cloudflare κάθε isolate ξεκινά άδειο, οπότε χωρίς αποθήκευση στη
+ * βάση θα γινόταν νέα σύνδεση (και κλήση API) σε κάθε κρύα εκκίνηση. Ορίζεται από το services/fiscal.ts.
+ */
+export type WrappJwtStore = {
+  load(forKey: string): Promise<{ jwt: string; until: number } | null>;
+  save(forKey: string, jwt: string, until: number): Promise<void>;
+};
+let jwtStore: WrappJwtStore | null = null;
+export function setWrappJwtStore(store: WrappJwtStore | null) {
+  jwtStore = store;
+}
 
 let cachedJwt: { forKey: string; jwt: string; until: number } | null = null;
 
@@ -74,22 +91,46 @@ async function call(cfg: WrappConfig, path: string, init: RequestInit & { auth?:
   try {
     return await fetch(`${cfg.baseUrl}${path}`, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
-    throw new WrappError("Δεν υπάρχει σύνδεση με τη Wrapp ή άργησε να απαντήσει. Δοκίμασε ξανά.", "network");
+    throw new WrappError("Δεν υπάρχει σύνδεση με τη Wrapp ή άργησε να απαντήσει. Δοκίμασε ξανά.", "network", null, true);
   }
 }
 
+/** Ελληνικό μήνυμα για τους γνωστούς κωδικούς της Wrapp. */
+const KNOWN: Record<string, string> = {
+  subscription_inactive: "Η συνδρομή στη Wrapp έχει λήξει: ανανέωσέ τη για να εκδίδονται αποδείξεις.",
+  too_many_failed_logins: "Πολλές αποτυχημένες συνδέσεις: η Wrapp μπλόκαρε το κλειδί για 15 λεπτά. Έλεγξε κλειδί και email.",
+  provider_required: "Δεν είναι ενεργός ο πάροχος στη Wrapp: ενεργοποίησέ τον στον λογαριασμό Wrapp.",
+  my_data_credentials_required: "Λείπουν τα στοιχεία myDATA στη Wrapp: Ρυθμίσεις → MyDATA Settings (τα δίνει ο λογιστής).",
+  plan_without_pos: "Το πακέτο Wrapp δεν περιλαμβάνει σύνδεση POS (χρειάζεται Core ή μεγαλύτερο).",
+  billing_book_type_mismatch: "Το βιβλίο παραστατικών δεν είναι του σωστού τύπου (Ρυθμίσεις → Wrapp).",
+};
+
 async function errorOf(res: Response, fallback: string): Promise<WrappError> {
   const body = (await res.json().catch(() => null)) as ApiErrors | null;
-  const e = body?.errors?.[0];
-  if (e?.code === "subscription_inactive") return new WrappError("Η συνδρομή στη Wrapp έχει λήξει: ανανέωσέ τη για να εκδίδονται αποδείξεις.", e.code, res.status);
-  if (e?.code === "too_many_failed_logins") return new WrappError("Πολλές αποτυχημένες συνδέσεις: η Wrapp μπλόκαρε το κλειδί για 15 λεπτά. Έλεγξε κλειδί και email.", e.code, res.status);
-  if (res.status === 429) return new WrappError("Πολλά αιτήματα προς τη Wrapp. Δοκίμασε ξανά σε ένα λεπτό.", "rate_limited", res.status);
-  return new WrappError(`${fallback} (${res.status}${e?.title ? `: ${e.title}` : ""})`, e?.code ?? null, res.status);
+  const errs = Array.isArray(body?.errors) ? body!.errors! : [];
+  const e = errs[0];
+  const uncertain = res.status >= 500 || res.status === 429;
+  if (e?.code && KNOWN[e.code]) return new WrappError(KNOWN[e.code], e.code, res.status, uncertain);
+  if (res.status === 429) return new WrappError("Πολλά αιτήματα προς τη Wrapp. Δοκίμασε ξανά σε ένα λεπτό.", "rate_limited", res.status, true);
+  const text = errs
+    .slice(0, 3)
+    .map((x) => [x.code && /^\d+$/.test(x.code) ? `[${x.code}]` : "", x.title ?? x.message ?? ""].join(" ").trim())
+    .filter(Boolean)
+    .join(" · ");
+  const prefix = body?.status === "myDATA Errors" || body?.status === "myData Errors" ? "Το myDATA απέρριψε την απόδειξη" : fallback;
+  return new WrappError(`${prefix} (${res.status}${text ? `: ${text}` : ""})`, e?.code ?? null, res.status, uncertain);
 }
 
 async function login(cfg: WrappConfig, force = false): Promise<string> {
   const forKey = `${cfg.baseUrl}|${cfg.email ?? cfg.userId}`;
   if (!force && cachedJwt && cachedJwt.forKey === forKey && cachedJwt.until > Date.now()) return cachedJwt.jwt;
+  if (!force && jwtStore) {
+    const stored = await jwtStore.load(forKey).catch(() => null);
+    if (stored && stored.until > Date.now()) {
+      cachedJwt = { forKey, ...stored };
+      return stored.jwt;
+    }
+  }
   const body = cfg.email ? { api_key: cfg.apiKey, email: cfg.email } : { api_key: cfg.apiKey, wrapp_user_id: cfg.userId };
   const res = await call(cfg, "/login", { method: "POST", body: JSON.stringify(body) });
   if (res.status === 403 || res.status === 401) {
@@ -102,15 +143,97 @@ async function login(cfg: WrappConfig, force = false): Promise<string> {
   const jwt = data?.data?.attributes?.jwt;
   if (!jwt) throw new WrappError("Η Wrapp δεν έδωσε κλειδί συνεδρίας.", "no_jwt");
   cachedJwt = { forKey, jwt, until: Date.now() + JWT_TTL_MS };
+  await jwtStore?.save(forKey, jwt, cachedJwt.until).catch(() => undefined);
   return jwt;
 }
 
-/** GET με το JWT· αν έχει λήξει (401), ξανασυνδέεται μία φορά. */
+/** Αίτημα με το JWT· αν έχει λήξει (401), ξανασυνδέεται μία φορά. */
+async function authed(cfg: WrappConfig, path: string, init: RequestInit = { method: "GET" }): Promise<Response> {
+  const res = await call(cfg, path, { ...init, auth: await login(cfg) });
+  if (res.status !== 401) return res;
+  return call(cfg, path, { ...init, auth: await login(cfg, true) });
+}
+
 async function get<T>(cfg: WrappConfig, path: string): Promise<T> {
-  let res = await call(cfg, path, { method: "GET", auth: await login(cfg) });
-  if (res.status === 401) res = await call(cfg, path, { method: "GET", auth: await login(cfg, true) });
+  const res = await authed(cfg, path);
   if (!res.ok) throw await errorOf(res, `Η Wrapp απάντησε με σφάλμα στο ${path}`);
   return (await res.json()) as T;
+}
+
+/** Ένα παραστατικό όπως το επιστρέφει η Wrapp (έκδοση ή ανάγνωση). */
+export type WrappInvoice = {
+  id: string;
+  /** true = δεν έχει ολοκληρωθεί ακόμη (π.χ. περιμένει το myDATA ή το POS): ξαναρωτάμε με το id. */
+  pending: boolean;
+  mark: string | null;
+  uid: string | null;
+  qrUrl: string | null;
+  series: string | null;
+  num: number | null;
+  authCode: string | null;
+  /** 2 = χάθηκε η σύνδεση Wrapp–ΑΑΔΕ: η απόδειξη ισχύει (UID/QR) και διαβιβάζεται αυτόματα αργότερα. */
+  transmissionFailure: number | null;
+  url: string | null;
+  externalId: string | null;
+  cancelledByMark: string | null;
+  billingWarning: string | null;
+};
+
+type RawInvoice = {
+  id?: string;
+  invoice_id?: string;
+  status?: string;
+  my_data_mark?: string | null;
+  my_data_uid?: string | null;
+  my_data_qr_url?: string | null;
+  series?: string | null;
+  num?: number | null;
+  authentication_code?: string | null;
+  transmission_failure?: number | null;
+  wrapp_invoice_url?: string | null;
+  external_id?: string | null;
+  cancelled_by_mark?: string | null;
+  billing_warning?: { title?: string } | null;
+};
+
+export function parseWrappInvoice(raw: RawInvoice): WrappInvoice {
+  const id = raw.id ?? raw.invoice_id;
+  if (!id) throw new WrappError("Η Wrapp απάντησε χωρίς id παραστατικού.", "no_id");
+  // «pending» χωρίς UID = δεν έχει ολοκληρωθεί· «pending» με UID (transmission_failure 2) = έγκυρο, διαβιβάζεται αργότερα.
+  const pending = raw.status === "pending" && !raw.my_data_uid && !raw.my_data_mark;
+  return {
+    id,
+    pending,
+    mark: raw.my_data_mark ?? null,
+    uid: raw.my_data_uid ?? null,
+    qrUrl: raw.my_data_qr_url ?? null,
+    series: raw.series ?? null,
+    num: typeof raw.num === "number" ? raw.num : null,
+    authCode: raw.authentication_code ?? null,
+    transmissionFailure: raw.transmission_failure ?? null,
+    url: raw.wrapp_invoice_url ?? null,
+    externalId: raw.external_id ?? null,
+    cancelledByMark: raw.cancelled_by_mark ?? null,
+    billingWarning: raw.billing_warning?.title ?? null,
+  };
+}
+
+/** Έκδοση παραστατικού (POST /invoices). Ρίχνει WrappError· με code "external_id_taken" όταν υπάρχει ήδη. */
+export async function wrappIssueInvoice(cfg: WrappConfig, body: object): Promise<WrappInvoice> {
+  const res = await authed(cfg, "/invoices", { method: "POST", body: JSON.stringify(body) });
+  if (!res.ok) throw await errorOf(res, "Η Wrapp δεν εξέδωσε την απόδειξη");
+  const raw = (await res.json().catch(() => null)) as RawInvoice | null;
+  if (!raw) throw new WrappError("Η Wrapp απάντησε χωρίς στοιχεία παραστατικού.", "no_body", res.status, true);
+  return parseWrappInvoice(raw);
+}
+
+/** Ανάγνωση παραστατικού με το id της Wrapp ή με το δικό μας external_id. null αν δεν υπάρχει. */
+export async function wrappFindInvoice(cfg: WrappConfig, idOrExternalId: string): Promise<WrappInvoice | null> {
+  const res = await authed(cfg, `/invoices/${encodeURIComponent(idOrExternalId)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw await errorOf(res, "Η Wrapp δεν έδωσε το παραστατικό");
+  const raw = (await res.json().catch(() => null)) as RawInvoice | null;
+  return raw ? parseWrappInvoice(raw) : null;
 }
 
 export type WrappBillingBook = { id: string; name: string; series: string; invoiceTypeCode: string; nextNumber: number | null };

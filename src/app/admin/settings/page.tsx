@@ -12,13 +12,23 @@ import { RegistersTable } from "./registers-table";
 import { SettingsForm } from "./settings-form";
 import { VatTable } from "./vat-table";
 import { WrappSection } from "./wrapp-section";
+import { IrisSection } from "./iris-section";
 import { wrappSetupStatus } from "@/server/fiscal/wrapp";
+import { getWrappSettings, listRecentReceipts } from "@/server/services/fiscal";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await requirePageUser("admin");
-  const [settings, vatRates, registers, areas, stations] = await Promise.all([getSettings(), listVatRates(), listRegisters(true), listAreas(), listStations()]);
+  const [settings, vatRates, registers, areas, stations, wrapp, receipts] = await Promise.all([
+    getSettings(),
+    listVatRates(),
+    listRegisters(true),
+    listAreas(),
+    listStations(),
+    getWrappSettings(),
+    listRecentReceipts(30),
+  ]);
   const stationName = new Map(stations.map((st) => [st.id, st.name]));
   const areaOptions = areas.map((a) => ({ id: a.id, name: a.name, barName: a.barStationId ? (stationName.get(a.barStationId) ?? null) : null }));
   const cloud = publisherStatus();
@@ -29,10 +39,12 @@ export default async function SettingsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <SettingsForm settings={settings} />
         <RegistersTable
-          registers={registers.map((r) => ({ id: r.id, name: r.name, sort: r.sort, active: r.active, openShift: r.openShift !== null, areaId: r.areaId, areaName: r.areaName }))}
+          registers={registers.map((r) => ({ id: r.id, name: r.name, sort: r.sort, active: r.active, openShift: r.openShift !== null, areaId: r.areaId, areaName: r.areaName, receiptStationId: r.receiptStationId }))}
           areas={areaOptions}
+          receiptStations={stations.filter((st) => st.kind === "receipt").map((st) => ({ id: st.id, name: st.name }))}
         />
-        <WrappSection status={wrappSetupStatus()} />
+        <WrappSection status={wrappSetupStatus()} settings={wrapp} receipts={receipts} />
+        <IrisSection assetId={settings.irisQrAssetId} />
         <VatTable rates={vatRates.map((v) => ({ id: v.id, name: v.name, ratePct: Number(v.ratePct), mydataCategory: v.mydataCategory, active: v.active }))} />
         <Section title="Σύνδεση cloud">
           <div className="space-y-3 text-sm">

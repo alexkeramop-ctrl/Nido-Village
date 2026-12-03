@@ -64,7 +64,7 @@ export async function financeMonth(month: string): Promise<FinanceMonth> {
   const { from, to, next } = monthBounds(month);
   const [{ pays, receipts }, manual] = await Promise.all([autoRows(from, next), manualRows(from, to)]);
 
-  const pos = { cash: 0, card: 0, other: 0 };
+  const pos = { cash: 0, card: 0, iris: 0, other: 0 };
   const days = new Map<string, { income: number; expense: number }>();
   for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, { income: 0, expense: 0 });
   for (const p of pays) {
@@ -84,7 +84,7 @@ export async function financeMonth(month: string): Promise<FinanceMonth> {
     const day = days.get(e.date);
     if (day) day[e.kind === "income" ? "income" : "expense"] += e.amountCents;
   }
-  const posTotal = pos.cash + pos.card + pos.other;
+  const posTotal = pos.cash + pos.card + pos.iris + pos.other;
   const manualIncome = inc.reduce((a, e) => a + e.amountCents, 0);
   const manualExpense = exp.reduce((a, e) => a + e.amountCents, 0);
   const incomeTotal = posTotal + manualIncome;

@@ -45,6 +45,7 @@ export function FinanceView({ data, year, today, suppliers }: { data: FinanceMon
   const incomeRows = [
     { label: "Ταμείο · μετρητά", cents: income.pos.cash },
     { label: "Ταμείο · κάρτα", cents: income.pos.card },
+    ...(income.pos.iris ? [{ label: "Ταμείο · IRIS", cents: income.pos.iris }] : []),
     ...(income.pos.other ? [{ label: "Ταμείο · άλλο", cents: income.pos.other }] : []),
     ...income.manual.map((m) => ({ label: m.category, cents: m.cents })),
   ];

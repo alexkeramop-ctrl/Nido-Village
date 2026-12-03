@@ -355,7 +355,8 @@ export const printJobs = pgTable(
 /* Πληρωμές, ταμείο, φορολογικά                                         */
 /* ------------------------------------------------------------------ */
 
-export type PaymentMethod = "cash" | "card" | "other";
+/** iris = άμεση πληρωμή IRIS (QR της τράπεζας). */
+export type PaymentMethod = "cash" | "card" | "iris" | "other";
 
 /** Ταμεία (σημεία πώλησης): «Ταμείο 1», «Ταμείο 2»… Κάθε ταμείο έχει τη δική του βάρδια. */
 export const registers = pgTable("registers", {
@@ -365,6 +366,8 @@ export const registers = pgTable("registers", {
   active: boolean().notNull().default(true),
   /** Ο χώρος που εξυπηρετεί το ταμείο: τα ροφήματα των πωλήσεών του τυπώνονται στο μπαρ αυτού του χώρου. */
   areaId: integer().references(() => areas.id),
+  /** Ο εκτυπωτής των αποδείξεων αυτού του ταμείου. null = ο πρώτος εκτυπωτής αποδείξεων. */
+  receiptStationId: integer().references(() => printStations.id),
   createdAt: ts().notNull().defaultNow(),
 });
 
@@ -444,8 +447,16 @@ export const fiscalDocuments = pgTable(
     error: text(),
     createdAt: ts().notNull().defaultNow(),
     issuedAt: ts(),
+    /** Το δικό μας μοναδικό κλειδί προς τον πάροχο (external_id): η επανάληψη δεν εκδίδει ποτέ δεύτερη απόδειξη. */
+    externalId: text().unique(),
+    /** Το id του παραστατικού στον πάροχο (Wrapp). */
+    providerRef: text(),
+    /** Προσπάθειες έκδοσης μέχρι τώρα. */
+    attempts: integer().notNull().default(0),
+    /** Το ταμείο της πληρωμής: εκεί τυπώνεται η απόδειξη και εκεί φαίνεται αν δεν εκδόθηκε. */
+    registerId: integer().references(() => registers.id),
   },
-  (t) => [index("fiscal_session_idx").on(t.sessionId)],
+  (t) => [index("fiscal_session_idx").on(t.sessionId), index("fiscal_status_idx").on(t.status)],
 );
 
 export const auditLog = pgTable("audit_log", {
@@ -711,6 +722,10 @@ export const paymentsRelations = relations(payments, ({ one }) => ({
   cashSession: one(cashSessions, { fields: [payments.cashSessionId], references: [cashSessions.id] }),
 }));
 export const registersRelations = relations(registers, ({ many }) => ({ cashSessions: many(cashSessions) }));
+export const fiscalDocumentsRelations = relations(fiscalDocuments, ({ one }) => ({
+  session: one(tableSessions, { fields: [fiscalDocuments.sessionId], references: [tableSessions.id] }),
+  register: one(registers, { fields: [fiscalDocuments.registerId], references: [registers.id] }),
+}));
 export const cashSessionsRelations = relations(cashSessions, ({ one, many }) => ({
   register: one(registers, { fields: [cashSessions.registerId], references: [registers.id] }),
   openedByEmployee: one(employees, { fields: [cashSessions.openedBy], references: [employees.id] }),

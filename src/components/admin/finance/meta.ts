@@ -52,7 +52,7 @@ export type FinanceEntryRow = {
 
 export type FinanceMonth = {
   month: string;
-  income: { pos: Record<"cash" | "card" | "other", number>; posTotal: number; manual: { category: string; cents: number }[]; manualTotal: number; total: number };
+  income: { pos: Record<"cash" | "card" | "iris" | "other", number>; posTotal: number; manual: { category: string; cents: number }[]; manualTotal: number; total: number };
   expense: { purchases: number; manual: { category: string; cents: number }[]; manualTotal: number; total: number };
   net: number;
   days: { date: string; income: number; expense: number }[];

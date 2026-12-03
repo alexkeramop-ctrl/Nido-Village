@@ -1,0 +1,160 @@
+/**
+ * Απόδειξη λιανικής (11.1) για τη Wrapp: από τις γραμμές του λογαριασμού (τιμές ΜΕ ΦΠΑ, σε λεπτά) στο σώμα του
+ * POST /api/v1/invoices. Καθαρή συνάρτηση: χωρίς βάση και δίκτυο, για να ελέγχεται με tests.
+ *
+ * Κανόνες της Wrapp/myDATA που τηρούνται εδώ:
+ *  - Οι τιμές γραμμής είναι ΚΑΘΑΡΕΣ (unit_price, net_total_price)· ο ΦΠΑ στέλνεται χωριστά (vat_total), subtotal = καθαρό + ΦΠΑ.
+ *  - Τα σύνολα δεν υπολογίζονται από τη Wrapp: στέλνουμε net_total_amount, vat_total_amount, total_amount, payable_total_amount.
+ *  - Ένας τρόπος πληρωμής ανά παραστατικό (payment_method_type: 0 μετρητά, 3 κάρτα, 7 IRIS).
+ *  - Η έκπτωση του λογαριασμού μοιράζεται αναλογικά στις γραμμές (όπως και στην ανάλυση ΦΠΑ της εκτύπωσης).
+ */
+
+/** Συντελεστές ΦΠΑ που δέχεται η Wrapp (ο 0 θέλει και κωδικό εξαίρεσης, που δεν χρησιμοποιούμε). */
+const ALLOWED_VAT = new Set([24, 13, 6, 17, 9, 4, 3]);
+
+export const CLASSIFICATION_CATEGORIES = ["category1_1", "category1_2", "category1_3"] as const;
+export type ClassificationCategory = (typeof CLASSIFICATION_CATEGORIES)[number];
+
+export type ReceiptLineIn = {
+  name: string;
+  qty: number;
+  /** Σύνολο γραμμής ΜΕ ΦΠΑ, πριν από την έκπτωση του λογαριασμού (με τις επιλογές). */
+  grossCents: number;
+  vatRatePct: number;
+};
+
+export type WrappMethod = "cash" | "card" | "iris";
+export const WRAPP_PAYMENT_TYPE: Record<WrappMethod, number> = { cash: 0, card: 3, iris: 7 };
+
+export type ReceiptBuildInput = {
+  lines: ReceiptLineIn[];
+  discountCents: number;
+  /** Οι πληρωμές του λογαριασμού: πρέπει να είναι όλες με τον ίδιο τρόπο. */
+  payments: { method: string; amountCents: number }[];
+  billingBookId: string;
+  branchId?: string | null;
+  externalId: string;
+  classificationCategory: ClassificationCategory;
+  notes?: string | null;
+};
+
+export class ReceiptBuildError extends Error {}
+
+const eur = (cents: number) => Math.round(cents) / 100;
+
+export type WrappInvoiceLine = {
+  line_number: number;
+  name: string;
+  quantity: number;
+  quantity_type: number;
+  unit_price: number;
+  net_total_price: number;
+  vat_rate: number;
+  vat_total: number;
+  subtotal: number;
+  classification_category: string;
+  classification_type: string;
+};
+
+export type WrappInvoiceBody = {
+  invoice_type_code: "11.1";
+  billing_book_id: string;
+  branch?: string;
+  payment_method_type: number;
+  net_total_amount: number;
+  vat_total_amount: number;
+  total_amount: number;
+  payable_total_amount: number;
+  external_id: string;
+  notes?: string;
+  invoice_lines: WrappInvoiceLine[];
+};
+
+/** Ο ενιαίος τρόπος πληρωμής του λογαριασμού, ή σφάλμα (μοιρασμένη / άγνωστη πληρωμή). */
+export function receiptMethod(payments: { method: string; amountCents: number }[]): WrappMethod {
+  const methods = new Set(payments.filter((p) => p.amountCents > 0).map((p) => p.method));
+  if (methods.size === 0) throw new ReceiptBuildError("Δεν υπάρχει πληρωμή για την απόδειξη.");
+  if (methods.size > 1) throw new ReceiptBuildError("Μοιρασμένη πληρωμή: η Wrapp δέχεται έναν τρόπο πληρωμής ανά απόδειξη.");
+  const [m] = methods;
+  if (m === "cash" || m === "card" || m === "iris") return m;
+  throw new ReceiptBuildError(`Ο τρόπος πληρωμής «${m}» δεν έχει αντιστοιχία στο myDATA.`);
+}
+
+/** Μοιράζει την έκπτωση αναλογικά στις γραμμές· η τελευταία γραμμή παίρνει το υπόλοιπο ώστε το άθροισμα να είναι ακριβές. */
+export function allocateDiscount(grossCents: number[], discountCents: number): number[] {
+  const total = grossCents.reduce((n, g) => n + g, 0);
+  const discount = Math.min(Math.max(0, Math.round(discountCents)), total);
+  if (!discount || !total) return grossCents.map(() => 0);
+  const shares: number[] = [];
+  let given = 0;
+  // Η τελευταία γραμμή με αξία κλείνει το υπόλοιπο.
+  const lastIdx = grossCents.reduce((last, g, i) => (g > 0 ? i : last), -1);
+  grossCents.forEach((g, i) => {
+    let share = i === lastIdx ? discount - given : Math.floor((discount * g) / total);
+    share = Math.min(share, g);
+    given += share;
+    shares.push(share);
+  });
+  // Αν η τελευταία γραμμή δεν χωρούσε όλο το υπόλοιπο, το μοιράζουμε στις προηγούμενες.
+  let rest = discount - given;
+  for (let i = 0; rest > 0 && i < grossCents.length; i++) {
+    const room = grossCents[i] - shares[i];
+    const add = Math.min(room, rest);
+    shares[i] += add;
+    rest -= add;
+  }
+  return shares;
+}
+
+/** Το σώμα της απόδειξης 11.1 για τη Wrapp. */
+export function buildWrappReceipt(input: ReceiptBuildInput): WrappInvoiceBody {
+  const method = receiptMethod(input.payments);
+  const live = input.lines.filter((l) => l.qty > 0);
+  const shares = allocateDiscount(
+    live.map((l) => l.grossCents),
+    input.discountCents,
+  );
+  const lines: WrappInvoiceLine[] = [];
+  let net = 0;
+  let vat = 0;
+  live.forEach((l, i) => {
+    const gross = l.grossCents - shares[i];
+    if (gross <= 0) return; // δωρεάν γραμμή (π.χ. όλη έκπτωση): δεν μπαίνει στο παραστατικό
+    const rate = Math.round(l.vatRatePct);
+    if (!ALLOWED_VAT.has(rate)) throw new ReceiptBuildError(`Ο ΦΠΑ ${l.vatRatePct}% του «${l.name}» δεν γίνεται δεκτός από το myDATA.`);
+    const lineNet = Math.round(gross / (1 + rate / 100));
+    const lineVat = gross - lineNet;
+    net += lineNet;
+    vat += lineVat;
+    lines.push({
+      line_number: lines.length + 1,
+      name: l.name.slice(0, 200),
+      quantity: l.qty,
+      quantity_type: 1, // τεμάχια
+      unit_price: eur(lineNet / l.qty),
+      net_total_price: eur(lineNet),
+      vat_rate: rate,
+      vat_total: eur(lineVat),
+      subtotal: eur(gross),
+      classification_category: input.classificationCategory,
+      classification_type: "E3_561_003", // Πωλήσεις λιανικές - ιδιωτική πελατεία
+    });
+  });
+  if (!lines.length) throw new ReceiptBuildError("Η απόδειξη δεν έχει είδη με αξία.");
+  const totalCents = net + vat;
+  const paidCents = input.payments.reduce((n, p) => n + p.amountCents, 0);
+  if (paidCents !== totalCents) throw new ReceiptBuildError(`Οι πληρωμές (${eur(paidCents)} €) δεν ισούνται με το σύνολο της απόδειξης (${eur(totalCents)} €).`);
+  return {
+    invoice_type_code: "11.1",
+    billing_book_id: input.billingBookId,
+    ...(input.branchId ? { branch: input.branchId } : {}),
+    payment_method_type: WRAPP_PAYMENT_TYPE[method],
+    net_total_amount: eur(net),
+    vat_total_amount: eur(vat),
+    total_amount: eur(totalCents),
+    payable_total_amount: eur(totalCents),
+    external_id: input.externalId,
+    ...(input.notes ? { notes: input.notes.slice(0, 200) } : {}),
+    invoice_lines: lines,
+  };
+}

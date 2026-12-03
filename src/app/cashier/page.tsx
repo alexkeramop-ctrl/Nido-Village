@@ -55,6 +55,7 @@ export default async function CashierPage() {
         frequentIds={frequentIds}
         initial={snapshot}
         areas={areas}
+        irisQrUrl={settings.irisQrAssetId ? `/api/assets/${settings.irisQrAssetId}` : null}
       />
     </Shell>
   );

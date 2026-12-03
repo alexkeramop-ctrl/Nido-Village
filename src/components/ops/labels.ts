@@ -18,7 +18,7 @@ export const ITEM_STATUS_TONE: Record<ItemStatus, Tone> = { sent: "neutral", pre
 export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = { open: "Ανοιχτό", billed: "Λογαριασμός", closed: "Κλειστό", cancelled: "Ακυρώθηκε" };
 export const SESSION_STATUS_TONE: Record<SessionStatus, Tone> = { open: "brand", billed: "warn", closed: "neutral", cancelled: "danger" };
 
-export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Μετρητά", card: "Κάρτα", other: "Άλλο" };
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Μετρητά", card: "Κάρτα", iris: "IRIS", other: "Άλλο" };
 
 export const VOID_REASONS = ["Λάθος παραγγελία", "Πελάτης άλλαξε γνώμη", "Δεν βγήκε σωστά"];
 export const DISCOUNT_REASONS = ["Κέρασμα", "Παράπονο πελάτη", "Προσωπικό", "Προσφορά"];

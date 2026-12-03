@@ -32,7 +32,7 @@ export type ReceiptRequest = {
   lines: FiscalLine[];
   discountCents: number;
   totalCents: number;
-  payments: { method: "cash" | "card" | "other"; amountCents: number; posTransactionId?: string | null }[];
+  payments: { method: "cash" | "card" | "iris" | "other"; amountCents: number; posTransactionId?: string | null }[];
   issuedAt: Date;
 };
 

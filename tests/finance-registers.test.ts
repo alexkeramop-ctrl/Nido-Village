@@ -49,7 +49,7 @@ describe("αναφορές και έσοδα με τα νέα ταμεία", () 
     const expected = { cash: 850 + 250, card: 500 + 1700, total: 1350 + 1700 + 250 };
 
     const fin = await financeMonth(today.slice(0, 7));
-    expect(fin.income.pos).toEqual({ cash: expected.cash, card: expected.card, other: 0 });
+    expect(fin.income.pos).toEqual({ cash: expected.cash, card: expected.card, iris: 0, other: 0 });
     expect(fin.income.posTotal).toBe(expected.total);
     expect(fin.days.find((d) => d.date === today)?.income).toBe(expected.total);
 

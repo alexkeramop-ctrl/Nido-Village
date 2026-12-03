@@ -5,15 +5,16 @@ import { formatEuro } from "@/server/money";
 import { planTender, quickAmounts, type TenderInput, type TenderPlan } from "@/lib/tender";
 import { centsToInput, inputToCents, shortEuro } from "@/components/ops/labels";
 
-type Mode = "cash" | "card" | "split";
+type Mode = "cash" | "card" | "iris" | "split";
 const MODES: { key: Mode; label: string }[] = [
   { key: "cash", label: "Μετρητά" },
   { key: "card", label: "Κάρτα" },
+  { key: "iris", label: "IRIS" },
   { key: "split", label: "Μοιρασμένη" },
 ];
 
 /**
- * Πληρωμή ενός ποσού: μετρητά (με γρήγορα ποσά και ρέστα), κάρτα ή μοιρασμένη (μέρος κάρτα, υπόλοιπο μετρητά).
+ * Πληρωμή ενός ποσού: μετρητά (με γρήγορα ποσά και ρέστα), κάρτα, IRIS (QR της τράπεζας) ή μοιρασμένη (μέρος κάρτα, υπόλοιπο μετρητά).
  * Τα ρέστα υπολογίζονται με την ίδια συνάρτηση (planTender) που χρησιμοποιεί ο server. Μία επιβεβαίωση = onConfirm.
  */
 export function PayPanel({
@@ -25,6 +26,8 @@ export function PayPanel({
   title = "Πληρωμή",
   autoFocusAmount = false,
   children,
+  singleMethod = false,
+  irisQrUrl = null,
 }: {
   totalCents: number;
   pending: boolean;
@@ -36,15 +39,21 @@ export function PayPanel({
   autoFocusAmount?: boolean;
   /** Επιπλέον γραμμές πάνω από το σύνολο (π.χ. έκπτωση). */
   children?: ReactNode;
+  /** Ένας τρόπος πληρωμής ανά απόδειξη (αποδείξεις Wrapp): χωρίς «Μοιρασμένη». */
+  singleMethod?: boolean;
+  /** Η εικόνα QR IRIS της επιχείρησης (από τη Διαχείριση), για να τη σκανάρει ο πελάτης από την οθόνη. */
+  irisQrUrl?: string | null;
 }) {
   const [mode, setMode] = useState<Mode>("cash");
   const [tenderStr, setTenderStr] = useState("");
   const [cardStr, setCardStr] = useState("");
   const [field, setField] = useState<"tender" | "card">("tender");
 
+  const modes = singleMethod ? MODES.filter((m) => m.key !== "split") : MODES;
   const free = totalCents === 0;
+  const iris = mode === "iris" ? totalCents : 0;
   const card = mode === "card" ? totalCents : mode === "split" ? inputToCents(cardStr) : 0;
-  const cash = card === null ? null : totalCents - card;
+  const cash = card === null ? null : totalCents - card - iris;
   const tendered = cash !== null && cash > 0 ? (tenderStr ? inputToCents(tenderStr) : cash) : null;
 
   let plan: TenderPlan | null = null;
@@ -53,13 +62,13 @@ export function PayPanel({
   else if (cash === null || (cash > 0 && tendered === null)) error = "Μη έγκυρο ποσό.";
   else {
     try {
-      plan = planTender(totalCents, { cashCents: cash, cardCents: card ?? 0, tenderedCashCents: tendered });
+      plan = planTender(totalCents, { cashCents: cash, cardCents: card ?? 0, irisCents: iris, tenderedCashCents: tendered });
     } catch (e) {
       error = e instanceof Error ? e.message : "Μη έγκυρη πληρωμή";
     }
   }
   const missing = cash !== null && tendered !== null && tendered < cash ? cash - tendered : 0;
-  const showCash = !free && mode !== "card" && cash !== null && cash > 0;
+  const showCash = !free && mode !== "card" && mode !== "iris" && cash !== null && cash > 0;
   const quick = showCash ? quickAmounts(cash) : [];
 
   const pick = (m: Mode) => {
@@ -69,7 +78,7 @@ export function PayPanel({
   };
   const confirm = () => {
     if (pending || !plan || cash === null) return;
-    onConfirm({ cashCents: cash, cardCents: card ?? 0, tenderedCashCents: tendered });
+    onConfirm({ cashCents: cash, cardCents: card ?? 0, irisCents: iris, tenderedCashCents: tendered });
   };
   const onEnter = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -101,8 +110,8 @@ export function PayPanel({
           <p className="rounded-xl bg-surface-3 px-3 py-2 text-sm text-ink-2">Χωρίς χρέωση (έκπτωση 100%). Η παραγγελία θα σταλεί κανονικά.</p>
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Τρόπος πληρωμής">
-              {MODES.map((m) => (
+            <div className={`grid ${modes.length > 3 ? "grid-cols-4" : "grid-cols-3"} gap-1.5`} role="group" aria-label="Τρόπος πληρωμής">
+              {modes.map((m) => (
                 <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => pick(m.key)} disabled={pending} className={`${mode === m.key ? "btn-primary" : "btn-secondary"} px-1! text-[15px]!`}>
                   {m.label}
                 </button>
@@ -138,6 +147,18 @@ export function PayPanel({
             )}
 
             {mode === "card" && <p className="rounded-xl bg-surface-3 px-3 py-2 text-sm text-ink-2">Πέρασε {formatEuro(totalCents)} στο POS και μετά πάτησε «Ολοκλήρωση».</p>}
+            {mode === "iris" && (
+              <div className="rounded-xl bg-surface-3 px-3 py-2 text-sm text-ink-2 space-y-2" data-testid="pay-iris">
+                {irisQrUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element -- εικόνα από τη βάση (/api/assets), όχι στατικό αρχείο
+                  <img src={irisQrUrl} alt="QR IRIS για πληρωμή" className="mx-auto w-48 h-48 object-contain rounded-lg bg-white p-1" />
+                )}
+                <p>
+                  Ο πελάτης σκανάρει {irisQrUrl ? "το QR" : "το QR IRIS της επιχείρησης (ή του POS)"} με την εφαρμογή της τράπεζάς του και πληρώνει <strong>{formatEuro(totalCents)}</strong>. Πάτα
+                  «Ολοκλήρωση» μόλις δεις την πληρωμή.
+                </p>
+              </div>
+            )}
 
             {showCash && (
               <div className="space-y-2">

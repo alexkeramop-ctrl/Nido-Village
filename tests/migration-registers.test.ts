@@ -110,8 +110,30 @@ describe("migration 0008_orders_held", () => {
     const stmts = statements("0008_orders_held.sql");
     expect(stmts).toEqual(['ALTER TABLE "orders" ADD COLUMN "held" boolean DEFAULT false NOT NULL;']);
     const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string; when: number }[] };
-    expect(journal.entries.at(-1)?.tag).toBe("0008_orders_held");
+    expect(journal.entries.map((e) => e.tag)).toContain("0008_orders_held");
     const whens = journal.entries.map((e) => e.when);
     expect([...whens].sort((a, b) => a - b)).toEqual(whens);
+  });
+});
+
+// Η 0009 (αποδείξεις Wrapp, εκτυπωτής απόδειξης ανά ταμείο): μόνο προσθετική, τίποτα σε υπάρχουσες γραμμές.
+describe("migration 0009_fiscal_wrapp", () => {
+  it("είναι μόνο προσθετική και εφαρμόζεται πάνω σε βάση με δεδομένα", async () => {
+    const sql = readFileSync("drizzle/0009_fiscal_wrapp.sql", "utf8");
+    expect(sql.replace(/ON DELETE no action ON UPDATE no action/g, "")).not.toMatch(/\bDROP\b|\bDELETE\b|\bUPDATE\b|\bTRUNCATE\b|ALTER COLUMN|RENAME/i);
+    for (const stmt of statements("0009_fiscal_wrapp.sql")) {
+      expect(stmt).toMatch(/^(ALTER TABLE "\w+" ADD (COLUMN|CONSTRAINT)|CREATE (UNIQUE )?INDEX)/);
+      // Νέα στήλη NOT NULL μόνο με DEFAULT (attempts).
+      if (/ADD COLUMN/.test(stmt) && /NOT NULL/.test(stmt)) expect(stmt).toMatch(/DEFAULT/);
+    }
+    const pg = new PGlite();
+    const files = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")).entries.map((e: { tag: string }) => `${e.tag}.sql`) as string[];
+    const upTo = files.indexOf("0009_fiscal_wrapp.sql");
+    for (const f of files.slice(0, upTo)) for (const stmt of statements(f)) await pg.exec(stmt);
+    await pg.exec(`insert into fiscal_documents (kind, status, provider) values ('receipt_11_1', 'not_required', 'none')`);
+    for (const stmt of statements("0009_fiscal_wrapp.sql")) await pg.exec(stmt);
+    const rows = await pg.query<{ attempts: number; external_id: string | null; register_id: number | null }>("select attempts, external_id, register_id from fiscal_documents");
+    expect(rows.rows).toEqual([{ attempts: 0, external_id: null, register_id: null }]);
+    await pg.close();
   });
 });

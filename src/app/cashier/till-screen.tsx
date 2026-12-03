@@ -12,7 +12,7 @@ import type { TenderInput } from "@/lib/tender";
 import type { Menu } from "@/server/services/catalog";
 import type { ShiftDto } from "@/server/services/registers";
 import type { SaleResult, TillSnapshot } from "@/server/services/till";
-import { quickSaleAction, selectRegisterAction, setShiftQrAction } from "./actions";
+import { quickSaleAction, retryReceiptsTillAction, selectRegisterAction, setShiftQrAction } from "./actions";
 import { OrdersSheet } from "./pending-list";
 import { PayPanel } from "./pay-panel";
 import { CloseShiftModal, ShiftReport } from "./shift-panels";
@@ -33,7 +33,7 @@ function newClientRef(): string {
 /** Ενημέρωση των συνόλων της βάρδιας από το αποτέλεσμα της πώλησης, χωρίς να ρωτηθεί ο server. */
 function withSale(shift: ShiftDto, sale: SaleResult): ShiftDto {
   if (sale.duplicate || !sale.payments.length) return shift;
-  const byMethod = { cash: { ...shift.byMethod.cash }, card: { ...shift.byMethod.card }, other: { ...shift.byMethod.other } };
+  const byMethod = { cash: { ...shift.byMethod.cash }, card: { ...shift.byMethod.card }, iris: { ...shift.byMethod.iris }, other: { ...shift.byMethod.other } };
   let cash = 0;
   for (const p of sale.payments) {
     byMethod[p.method].totalCents += p.amountCents;
@@ -72,6 +72,7 @@ export function TillScreen({
   frequentIds,
   initial,
   areas,
+  irisQrUrl = null,
 }: {
   register: { id: number; name: string };
   userName: string;
@@ -80,11 +81,14 @@ export function TillScreen({
   frequentIds: number[];
   initial: TillSnapshot;
   areas: QrArea[];
+  /** Η εικόνα QR IRIS της επιχείρησης (Ρυθμίσεις), αν υπάρχει. */
+  irisQrUrl?: string | null;
 }) {
   const router = useRouter();
   const { toast, element } = useToast();
   const [, startTransition] = useTransition();
   const [snap, setSnap] = useState<TillSnapshot>(initial);
+  const [retrying, setRetrying] = useState(false);
   const [cart, setCart] = useState<UiLine[]>([]);
   const [catId, setCatId] = useState<number | typeof TOP>(TOP);
   const [buzzer, setBuzzer] = useState("");
@@ -309,6 +313,19 @@ export function TillScreen({
 
   const pendingCount = snap.pending.length;
   const readyCount = snap.ready.length;
+  const retryReceipts = async () => {
+    setRetrying(true);
+    try {
+      const r = await retryReceiptsTillAction();
+      if (!r.ok) toast(r.error, "danger");
+      else toast(r.data.issued ? `Εκδόθηκαν ${r.data.issued} αποδείξεις` : (snap.fiscal.lastError ?? "Δεν εκδόθηκαν ακόμη"), r.data.issued ? "ok" : "danger");
+    } catch {
+      toast("Δεν υπάρχει σύνδεση. Δοκίμασε ξανά.", "danger");
+    } finally {
+      setRetrying(false);
+      void refresh();
+    }
+  };
 
   return (
     <div className="flex-1 flex flex-col min-h-0 lg:flex-none lg:h-[calc(100dvh-49px)] lg:overflow-hidden">
@@ -333,6 +350,18 @@ export function TillScreen({
               }}
             >
               <span className="truncate">QR: {qrSummary(areas, shift.qrAreaIds, shift.qrTakeaway)}</span>
+            </button>
+          )}
+          {snap.fiscal.count > 0 && (
+            <button
+              type="button"
+              data-testid="fiscal-alert"
+              className="btn btn-sm border bg-danger-soft text-danger border-danger/40"
+              title={snap.fiscal.lastError ?? "Αποδείξεις που δεν εκδόθηκαν"}
+              disabled={retrying}
+              onClick={retryReceipts}
+            >
+              {retrying ? "Επανάληψη…" : `⚠ Αποδείξεις: ${snap.fiscal.count} δεν εκδόθηκαν · Επανάληψη`}
             </button>
           )}
           <button type="button" className={`btn btn-sm border ${pendingCount ? "bg-warn-soft text-warn border-warn/40" : "bg-white/70 text-ink border-line"}`} onClick={() => setOrdersOpen(true)}>
@@ -425,7 +454,15 @@ export function TillScreen({
 
           {view === "pay" ? (
             <div className="flex-1 min-h-0 flex flex-col p-3">
-              <PayPanel totalCents={total} pending={pending} onConfirm={confirmSale} onBack={() => setView("cart")} autoFocusAmount={payByKeyboard}>
+              <PayPanel
+                totalCents={total}
+                pending={pending}
+                onConfirm={confirmSale}
+                onBack={() => setView("cart")}
+                autoFocusAmount={payByKeyboard}
+                singleMethod={snap.fiscal.on}
+                irisQrUrl={irisQrUrl}
+              >
                 <div className="text-sm space-y-1">
                   <div className="text-ink-2">
                     <span className="num">{count}</span> {count === 1 ? "είδος" : "είδη"}
@@ -667,6 +704,7 @@ export function TillScreen({
           onClose={() => setOrdersOpen(false)}
           onChanged={() => void refresh()}
           onError={(m) => toast(m, "danger")}
+          payOpts={{ singleMethod: snap.fiscal.on, irisQrUrl }}
           onPaid={(sale) => {
             setSnap((s) => ({ ...s, pending: s.pending.filter((p) => p.sessionId !== sale.sessionId), shift: s.shift ? withSale(s.shift, sale) : s.shift }));
             setOrdersOpen(false);

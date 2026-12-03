@@ -16,6 +16,8 @@ type ReadyRow = TillSnapshot["ready"][number];
  * «Προς πληρωμή»: παραγγελίες που έκαναν οι πελάτες από το κινητό (QR) και περιμένουν είσπραξη,
  * και «Έτοιμες»: πληρωμένες παραγγελίες που περιμένουν τον πελάτη να τις πάρει.
  */
+export type PayOpts = { singleMethod: boolean; irisQrUrl: string | null };
+
 export function OrdersSheet({
   pending,
   ready,
@@ -25,6 +27,7 @@ export function OrdersSheet({
   onPaid,
   onChanged,
   onError,
+  payOpts,
 }: {
   pending: PendingOrder[];
   ready: ReadyRow[];
@@ -34,6 +37,8 @@ export function OrdersSheet({
   onPaid: (sale: SaleResult) => void;
   onChanged: () => void;
   onError: (message: string) => void;
+  /** Ένας τρόπος πληρωμής (αποδείξεις Wrapp) και εικόνα QR IRIS. */
+  payOpts?: PayOpts;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -58,6 +63,7 @@ export function OrdersSheet({
           order={selected}
           shiftId={shiftId}
           canDiscount={canDiscount}
+          payOpts={payOpts}
           onBack={() => setSelectedId(null)}
           onPaid={(sale) => {
             setSelectedId(null);
@@ -145,6 +151,7 @@ function PayOrder({
   order,
   shiftId,
   canDiscount,
+  payOpts,
   onBack,
   onPaid,
   onError,
@@ -152,6 +159,7 @@ function PayOrder({
   order: PendingOrder;
   shiftId: number;
   canDiscount: boolean;
+  payOpts?: PayOpts;
   onBack: () => void;
   onPaid: (sale: SaleResult) => void;
   onError: (message: string) => void;
@@ -227,7 +235,7 @@ function PayOrder({
           </Link>
         )}
       </div>
-      <PayPanel totalCents={dueCents} pending={pending} onConfirm={pay} onBack={onBack} backLabel="Λίστα">
+      <PayPanel totalCents={dueCents} pending={pending} onConfirm={pay} onBack={onBack} backLabel="Λίστα" singleMethod={payOpts?.singleMethod} irisQrUrl={payOpts?.irisQrUrl}>
         <div className="text-sm space-y-1">
           {(discountCents > 0 || order.paidCents > 0) && (
             <div className="flex justify-between text-ink-2">

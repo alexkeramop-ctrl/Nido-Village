@@ -13,7 +13,7 @@ type ShiftRow = ShiftDto & { carriedOver: boolean };
 export type DayDto = {
   date: string;
   registers: { registerId: number | null; name: string; active: boolean; shifts: ShiftRow[]; totals: DayTotals }[];
-  unassigned: { salesCount: number; cashCents: number; cardCents: number; otherCents: number; totalCents: number };
+  unassigned: { salesCount: number; cashCents: number; cardCents: number; irisCents: number; otherCents: number; totalCents: number };
   total: DayTotals;
   grandTotalCents: number;
 };
@@ -41,6 +41,7 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
   const [loading, start] = useTransition();
   const go = (date: string) => start(() => router.push(date === today ? "/admin/registers" : `/admin/registers?date=${date}`));
   const anyOther = day.total.otherCents > 0 || day.unassigned.otherCents > 0;
+  const anyIris = day.total.irisCents > 0 || day.unassigned.irisCents > 0;
   const closedShifts = day.total.shifts - day.total.openShifts;
 
   return (
@@ -115,6 +116,7 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
                     <th className="text-right">Πωλήσεις</th>
                     <th className="text-right">Μετρητά</th>
                     <th className="text-right">Κάρτα</th>
+                    {anyIris && <th className="text-right">IRIS</th>}
                     {anyOther && <th className="text-right">Άλλο</th>}
                     <th className="text-right">Σύνολο</th>
                     <th className="text-right">Αρχικό</th>
@@ -144,6 +146,11 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
                       <td className="text-right">
                         <Money cents={s.byMethod.card.totalCents} />
                       </td>
+                      {anyIris && (
+                        <td className="text-right">
+                          <Money cents={s.byMethod.iris.totalCents} />
+                        </td>
+                      )}
                       {anyOther && (
                         <td className="text-right">
                           <Money cents={s.byMethod.other.totalCents} />
@@ -176,6 +183,11 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
                       <td className="text-right">
                         <Money cents={r.totals.cardCents} />
                       </td>
+                      {anyIris && (
+                        <td className="text-right">
+                          <Money cents={r.totals.irisCents} />
+                        </td>
+                      )}
                       {anyOther && (
                         <td className="text-right">
                           <Money cents={r.totals.otherCents} />
@@ -205,7 +217,8 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
                 <th className="text-right">Πωλήσεις</th>
                 <th className="text-right">Μετρητά</th>
                 <th className="text-right">Κάρτα</th>
-                {anyOther && <th className="text-right">Άλλο</th>}
+                {anyIris && <th className="text-right">IRIS</th>}
+                    {anyOther && <th className="text-right">Άλλο</th>}
                 <th className="text-right">Σύνολο</th>
               </tr>
             </thead>
@@ -219,6 +232,11 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
                 <td className="text-right">
                   <Money cents={day.total.cardCents} />
                 </td>
+                {anyIris && (
+                  <td className="text-right">
+                    <Money cents={day.total.irisCents} />
+                  </td>
+                )}
                 {anyOther && (
                   <td className="text-right">
                     <Money cents={day.total.otherCents} />
@@ -240,6 +258,11 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
                   <td className="text-right">
                     <Money cents={day.unassigned.cardCents} />
                   </td>
+                  {anyIris && (
+                    <td className="text-right">
+                      <Money cents={day.unassigned.irisCents} />
+                    </td>
+                  )}
                   {anyOther && (
                     <td className="text-right">
                       <Money cents={day.unassigned.otherCents} />
@@ -261,6 +284,11 @@ export function RegistersView({ day, today }: { day: DayDto; today: string }) {
                 <td className="text-right">
                   <Money cents={day.total.cardCents + day.unassigned.cardCents} />
                 </td>
+                {anyIris && (
+                  <td className="text-right">
+                    <Money cents={day.total.irisCents + day.unassigned.irisCents} />
+                  </td>
+                )}
                 {anyOther && (
                   <td className="text-right">
                     <Money cents={day.total.otherCents + day.unassigned.otherCents} />

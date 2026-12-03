@@ -12,7 +12,7 @@ import type { PaymentMethod } from "@/db/schema";
 import { addDays, athensDayStart, todayAthens } from "./reports";
 
 export const DEFAULT_REGISTER_NAMES = ["Ταμείο 1", "Ταμείο 2"];
-const METHODS: PaymentMethod[] = ["cash", "card", "other"];
+const METHODS: PaymentMethod[] = ["cash", "card", "iris", "other"];
 
 /**
  * Αυτο-ίαση: αν δεν υπάρχει κανένα ταμείο (π.χ. βάση παραγωγής πριν από τα πολλά ταμεία) δημιουργεί
@@ -55,6 +55,8 @@ export type RegisterRow = {
   /** Ο χώρος του ταμείου: τα ροφήματα των πωλήσεών του τυπώνονται στο μπαρ αυτού του χώρου. */
   areaId: number | null;
   areaName: string | null;
+  /** Ο εκτυπωτής αποδείξεων του ταμείου (null = ο πρώτος εκτυπωτής αποδείξεων). */
+  receiptStationId: number | null;
   openShift: { id: number; openedAt: Date; openedBy: string; openingFloatCents: number; qrAreaIds: number[] | null; qrTakeaway: boolean } | null;
 };
 
@@ -67,6 +69,7 @@ async function queryRegisters(db: DbLike): Promise<RegisterRow[]> {
       active: schema.registers.active,
       areaId: schema.registers.areaId,
       areaName: schema.areas.name,
+      receiptStationId: schema.registers.receiptStationId,
       shiftId: schema.cashSessions.id,
       openedAt: schema.cashSessions.openedAt,
       openingFloatCents: schema.cashSessions.openingFloatCents,
@@ -86,6 +89,7 @@ async function queryRegisters(db: DbLike): Promise<RegisterRow[]> {
     active: r.active,
     areaId: r.areaId,
     areaName: r.areaName,
+    receiptStationId: r.receiptStationId,
     openShift:
       r.shiftId && r.openedAt
         ? { id: r.shiftId, openedAt: r.openedAt, openedBy: r.openedBy ?? "", openingFloatCents: r.openingFloatCents ?? 0, qrAreaIds: r.qrAreaIds ?? null, qrTakeaway: r.qrTakeaway ?? true }
@@ -104,6 +108,14 @@ export async function listRegisters(includeInactive = false): Promise<RegisterRo
   return includeInactive ? rows : rows.filter((r) => r.active);
 }
 
+/** Ελέγχει ότι ο εκτυπωτής υπάρχει και είναι εκτυπωτής αποδείξεων. null = ο πρώτος εκτυπωτής αποδείξεων. */
+async function checkReceiptStation(db: DbLike, id: number | null): Promise<number | null> {
+  if (id === null) return null;
+  const st = await db.query.printStations.findFirst({ where: eq(schema.printStations.id, id) });
+  if (!st || st.kind !== "receipt") throw new Error("Ο εκτυπωτής δεν βρέθηκε ή δεν είναι εκτυπωτής αποδείξεων");
+  return st.id;
+}
+
 /** Ελέγχει ότι ο χώρος υπάρχει και είναι ενεργός. null = χωρίς χώρο. */
 async function checkAreaId(db: DbLike, areaId: number | null | undefined): Promise<number | null> {
   if (areaId === null || areaId === undefined) return null;
@@ -112,7 +124,10 @@ async function checkAreaId(db: DbLike, areaId: number | null | undefined): Promi
   return area.id;
 }
 
-export async function upsertRegister(input: { id?: number; name: string; sort?: number; active?: boolean; areaId?: number | null }, employeeId: number) {
+export async function upsertRegister(
+  input: { id?: number; name: string; sort?: number; active?: boolean; areaId?: number | null; receiptStationId?: number | null },
+  employeeId: number,
+) {
   const db = await getDb();
   const name = (input.name ?? "").trim().replace(/\s+/g, " ");
   if (!name) throw new Error("Απαιτείται όνομα ταμείου");
@@ -129,7 +144,13 @@ export async function upsertRegister(input: { id?: number; name: string; sort?: 
     }
   }
   const areaId = input.areaId === undefined ? (input.id ? (all.find((r) => r.id === input.id)?.areaId ?? null) : null) : await checkAreaId(db, input.areaId);
-  const values = { name, sort: Math.round(input.sort ?? (input.id ? all.find((r) => r.id === input.id)!.sort : all.length + 1)), active, areaId };
+  const receiptStationId =
+    input.receiptStationId === undefined
+      ? input.id
+        ? (all.find((r) => r.id === input.id)?.receiptStationId ?? null)
+        : null
+      : await checkReceiptStation(db, input.receiptStationId);
+  const values = { name, sort: Math.round(input.sort ?? (input.id ? all.find((r) => r.id === input.id)!.sort : all.length + 1)), active, areaId, receiptStationId };
   try {
     const [row] = input.id
       ? await db.update(schema.registers).set(values).where(eq(schema.registers.id, input.id)).returning()
@@ -227,7 +248,7 @@ export type ShiftSummary = {
 
 export const LEGACY_REGISTER_NAME = "Παλιό ταμείο";
 
-const emptyTotals = (): MethodTotals => ({ cash: { totalCents: 0, count: 0 }, card: { totalCents: 0, count: 0 }, other: { totalCents: 0, count: 0 } });
+const emptyTotals = (): MethodTotals => ({ cash: { totalCents: 0, count: 0 }, card: { totalCents: 0, count: 0 }, iris: { totalCents: 0, count: 0 }, other: { totalCents: 0, count: 0 } });
 
 /** Συνόψεις πολλών βαρδιών με 3 ερωτήματα (βάρδιες, σύνολα ανά τρόπο, πλήθος πωλήσεων). */
 export async function shiftSummaries(db: DbLike, ids: number[]): Promise<ShiftSummary[]> {
@@ -268,7 +289,7 @@ export async function shiftSummaries(db: DbLike, ids: number[]): Promise<ShiftSu
       openingFloatCents: cs.openingFloatCents,
       salesCount: salesBy.get(cs.id) ?? 0,
       byMethod,
-      totalCents: byMethod.cash.totalCents + byMethod.card.totalCents + byMethod.other.totalCents,
+      totalCents: byMethod.cash.totalCents + byMethod.card.totalCents + byMethod.iris.totalCents + byMethod.other.totalCents,
       expectedCashCents: expected,
       countedCashCents: cs.countedCashCents,
       diffCents: cs.closedAt && cs.countedCashCents !== null ? cs.countedCashCents - expected : null,
@@ -342,6 +363,7 @@ export type DayTotals = {
   salesCount: number;
   cashCents: number;
   cardCents: number;
+  irisCents: number;
   otherCents: number;
   totalCents: number;
   openingFloatCents: number;
@@ -356,18 +378,19 @@ export type DaySummary = {
   date: string;
   registers: { registerId: number | null; name: string; active: boolean; shifts: (ShiftSummary & { carriedOver: boolean })[]; totals: DayTotals }[];
   /** Πληρωμές της ημέρας που δεν ανήκουν σε καμία βάρδια (π.χ. παλιά ροή χωρίς ανοιχτό ταμείο). */
-  unassigned: { salesCount: number; cashCents: number; cardCents: number; otherCents: number; totalCents: number };
+  unassigned: { salesCount: number; cashCents: number; cardCents: number; irisCents: number; otherCents: number; totalCents: number };
   total: DayTotals;
   /** Βάρδιες + «χωρίς ταμείο»: συμφωνεί με τα έσοδα ταμείου της ημέρας στα Έσοδα – Έξοδα. */
   grandTotalCents: number;
 };
 
 function sumTotals(shifts: ShiftSummary[]): DayTotals {
-  const t: DayTotals = { shifts: shifts.length, salesCount: 0, cashCents: 0, cardCents: 0, otherCents: 0, totalCents: 0, openingFloatCents: 0, expectedCashCents: 0, countedCashCents: 0, diffCents: 0, openShifts: 0 };
+  const t: DayTotals = { shifts: shifts.length, salesCount: 0, cashCents: 0, cardCents: 0, irisCents: 0, otherCents: 0, totalCents: 0, openingFloatCents: 0, expectedCashCents: 0, countedCashCents: 0, diffCents: 0, openShifts: 0 };
   for (const s of shifts) {
     t.salesCount += s.salesCount;
     t.cashCents += s.byMethod.cash.totalCents;
     t.cardCents += s.byMethod.card.totalCents;
+    t.irisCents += s.byMethod.iris.totalCents;
     t.otherCents += s.byMethod.other.totalCents;
     t.totalCents += s.totalCents;
     t.openingFloatCents += s.openingFloatCents;
@@ -413,10 +436,11 @@ export async function daySummary(isoDate: string): Promise<DaySummary> {
     .filter((g) => g.active || g.shifts.length > 0);
   const legacy = shifts.filter((s) => s.registerId === null);
   if (legacy.length) groups.push({ registerId: null, name: LEGACY_REGISTER_NAME, active: false, shifts: legacy, totals: sumTotals(legacy) });
-  const unassigned = { salesCount: 0, cashCents: 0, cardCents: 0, otherCents: 0, totalCents: 0 };
+  const unassigned = { salesCount: 0, cashCents: 0, cardCents: 0, irisCents: 0, otherCents: 0, totalCents: 0 };
   for (const l of loose) {
     if (l.method === "cash") unassigned.cashCents += l.total;
     else if (l.method === "card") unassigned.cardCents += l.total;
+    else if (l.method === "iris") unassigned.irisCents += l.total;
     else unassigned.otherCents += l.total;
     unassigned.totalCents += l.total;
     unassigned.salesCount += l.sales;

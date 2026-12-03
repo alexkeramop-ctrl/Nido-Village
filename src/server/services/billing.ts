@@ -9,6 +9,7 @@ import type { PaymentMethod } from "@/db/schema";
 import { emit } from "@/server/events";
 import { vatIncludedCents } from "@/server/money";
 import { getFiscalProvider } from "@/server/fiscal/provider";
+import { fiscalActive, issueWrappReceipt, receiptSourceOf, retryOpenReceipts } from "./fiscal";
 import { enqueue, findReceiptStation } from "@/server/printing/queue";
 import { billTicket, receiptTicket, type BillLine, type VatBreakdown } from "@/server/printing/templates";
 import { getSettings } from "./settings";
@@ -213,7 +214,7 @@ export async function resolveCashSessionTx(tx: DbLike, cashSessionId: number | n
 
 export async function addPayment(
   sessionId: number,
-  input: { method: "cash" | "card" | "other"; amountCents: number; tenderedCents?: number; posTransactionId?: string | null },
+  input: { method: "cash" | "card" | "iris" | "other"; amountCents: number; tenderedCents?: number; posTransactionId?: string | null },
   employeeId: number,
   opts: { cashSessionId?: number | null } = {},
 ) {
@@ -261,11 +262,24 @@ export async function addPayment(
   return { payment: result.payment, closed: result.closed, changeCents: change };
 }
 
-/** Καλεί τον πάροχο (ή τον Noop) για απόδειξη 11.1 και τυπώνει μόνο αν εκδόθηκε. */
+/**
+ * Η απόδειξη 11.1 μιας εξοφλημένης πώλησης: μέσω Wrapp όταν είναι ενεργή (Ρυθμίσεις), αλλιώς ο Noop (καταγραφή μόνο).
+ * Τυπώνεται μόνο αν εκδόθηκε, στον εκτυπωτή αποδείξεων του ταμείου της πληρωμής.
+ */
 export async function issueReceiptForSession(sessionId: number, employeeId: number) {
   const db = await getDb();
   const s = await getSessionDetail(sessionId);
   if (!s) return;
+  if (await fiscalActive(db)) {
+    if (s.totals.totalCents <= 0) {
+      await db.insert(schema.fiscalDocuments).values({ sessionId, kind: "receipt_11_1", status: "not_required", provider: "wrapp", payload: { note: "Μηδενική αξία" } });
+      return;
+    }
+    const src = await receiptSourceOf(sessionId);
+    const row = await issueWrappReceipt(src);
+    if (row.status === "issued") await printReceipt(s, row);
+    return;
+  }
   const provider = getFiscalProvider();
   const settings = await getSettings();
   const lines = s.items
@@ -325,6 +339,60 @@ export async function issueReceiptForSession(sessionId: number, employeeId: numb
     }
   }
   void employeeId;
+}
+
+/** Επανάληψη αποδείξεων Wrapp που δεν εκδόθηκαν· όσες εκδοθούν τώρα τυπώνονται. Επιστρέφει πόσες εκδόθηκαν. */
+export async function retryReceiptsAndPrint(limit = 3, olderThanMs = 30_000): Promise<{ tried: number; issued: number }> {
+  const rows = await retryOpenReceipts(limit, olderThanMs);
+  let issued = 0;
+  for (const r of rows) {
+    if (r.status !== "issued" || !r.sessionId) continue;
+    issued++;
+    const s = await getSessionDetail(r.sessionId);
+    if (s) await printReceipt(s, r);
+  }
+  return { tried: rows.length, issued };
+}
+
+/** Τυπώνει την απόδειξη που εξέδωσε η Wrapp, στον εκτυπωτή αποδείξεων του ταμείου (ή στον πρώτο εκτυπωτή αποδείξεων). */
+export async function printReceipt(s: SessionDetail, row: typeof schema.fiscalDocuments.$inferSelect) {
+  const db = await getDb();
+  const register = row.registerId ? await db.query.registers.findFirst({ where: eq(schema.registers.id, row.registerId) }) : null;
+  const station =
+    (register?.receiptStationId
+      ? await db.query.printStations.findFirst({ where: and(eq(schema.printStations.id, register.receiptStationId), eq(schema.printStations.enabled, true)) })
+      : null) ?? (await findReceiptStation(db));
+  if (!station) return;
+  const settings = await getSettings();
+  const response = (row.payload as { response?: { authCode?: string | null; transmissionFailure?: number | null } } | null)?.response;
+  const doc = receiptTicket({
+    venueName: settings.venueName,
+    venue: { vatNumber: settings.vatNumber, address: settings.address, phone: settings.phone, taxOffice: settings.taxOffice, email: settings.email },
+    tableName: s.buzzerNo ? `Βομβητής ${s.buzzerNo}` : s.displayName,
+    waiter: s.payments[0]?.employee?.name ?? s.openedByEmployee.name,
+    time: row.issuedAt ?? new Date(),
+    covers: s.covers,
+    lines: billLines(s.items),
+    subtotalCents: s.totals.subtotalCents,
+    discountCents: s.totals.discountCents,
+    totalCents: s.totals.totalCents,
+    vat: s.totals.vat,
+    sessionId: s.id,
+    logo: logoImage(),
+    fiscal: {
+      series: row.series,
+      number: row.number,
+      mark: row.mark,
+      uid: row.uid,
+      qrUrl: row.qrUrl,
+      providerName: "Wrapp (ΥΠΑΗΕΣ 029)",
+      authCode: response?.authCode ?? null,
+      transmissionFailure: response?.transmissionFailure ?? null,
+    },
+    payments: s.payments.map((p) => ({ method: p.method, amountCents: p.amountCents, posTransactionId: p.posTransactionId })),
+  });
+  await enqueue(db, station.id, "receipt", doc);
+  emit({ type: "print.changed" });
 }
 
 /** Συνεδρίες που περιμένουν πληρωμή, για την οθόνη ταμείου. */

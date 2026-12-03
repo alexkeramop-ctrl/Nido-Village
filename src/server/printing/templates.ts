@@ -172,8 +172,19 @@ export function billTicket(i: BillInput): TicketDoc {
 
 export type ReceiptInput = BillInput & {
   venue: { vatNumber: string; address: string; phone: string; taxOffice: string; email?: string };
-  fiscal: { series?: string; number?: string; mark?: string; uid?: string; qrUrl?: string; providerName: string };
-  payments: { method: "cash" | "card" | "other"; amountCents: number; posTransactionId?: string | null }[];
+  fiscal: {
+    series?: string | null;
+    number?: string | null;
+    mark?: string | null;
+    uid?: string | null;
+    qrUrl?: string | null;
+    providerName: string;
+    /** Κωδικός αυθεντικοποίησης του παρόχου. */
+    authCode?: string | null;
+    /** 2 = χάθηκε η σύνδεση παρόχου–ΑΑΔΕ: η απόδειξη ισχύει και διαβιβάζεται αργότερα. */
+    transmissionFailure?: number | null;
+  };
+  payments: { method: "cash" | "card" | "iris" | "other"; amountCents: number; posTransactionId?: string | null }[];
 };
 
 /** Απόδειξη λιανικής (11.1) – χρησιμοποιείται ΜΟΝΟ όταν ο πάροχος έχει επιστρέψει ΜΑΡΚ/UID. */
@@ -188,7 +199,7 @@ export function receiptTicket(i: ReceiptInput): TicketDoc {
   t.hr("=");
   t.center("ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ ΠΩΛΗΣΗΣ", true);
   t.row(`${i.fiscal.series ?? ""} ${i.fiscal.number ?? ""}`.trim(), fmtDateTime(i.time));
-  t.row(`Τραπέζι: ${i.tableName}`, `Σερβ.: ${i.waiter}`);
+  t.row(i.tableName, `Ταμίας: ${i.waiter}`);
   t.hr();
   for (const l of i.lines) {
     t.row(`${l.qty} x ${l.name}`, formatEuro(l.lineTotalCents));
@@ -202,7 +213,7 @@ export function receiptTicket(i: ReceiptInput): TicketDoc {
   t.row("ΣΥΝΟΛΟ", formatEuro(i.totalCents), { bold: true, size: 2 });
   for (const v of i.vat) t.row(`ΦΠΑ ${v.ratePct}% καθ. ${formatEuro(v.netCents)}`, formatEuro(v.vatCents));
   t.hr();
-  const METHOD = { cash: "ΜΕΤΡΗΤΑ", card: "ΚΑΡΤΑ", other: "ΑΛΛΟ" } as const;
+  const METHOD = { cash: "ΜΕΤΡΗΤΑ", card: "ΚΑΡΤΑ", iris: "IRIS", other: "ΑΛΛΟ" } as const;
   for (const p of i.payments) {
     t.row(METHOD[p.method], formatEuro(p.amountCents));
     if (p.posTransactionId) t.text(`  POS: ${p.posTransactionId}`);
@@ -210,6 +221,8 @@ export function receiptTicket(i: ReceiptInput): TicketDoc {
   t.hr("=");
   if (i.fiscal.mark) t.text(`ΜΑΡΚ: ${i.fiscal.mark}`);
   if (i.fiscal.uid) t.text(`UID: ${i.fiscal.uid}`);
+  if (i.fiscal.authCode) t.text(`Κωδ. αυθεντικοποίησης: ${i.fiscal.authCode}`);
+  if (i.fiscal.transmissionFailure === 2) t.center("Απώλεια διασύνδεσης παρόχου - ΑΑΔΕ", true);
   t.center(`Πάροχος: ${i.fiscal.providerName}`);
   if (i.fiscal.qrUrl) t.qr(i.fiscal.qrUrl, 5);
   t.center("Ευχαριστούμε!");

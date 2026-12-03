@@ -1,15 +1,17 @@
 /**
- * Πληρωμή μιας πώλησης: μετρητά, κάρτα ή μοιρασμένη. Καθαρές συναρτήσεις, κοινές σε ταμείο (client) και server,
+ * Πληρωμή μιας πώλησης: μετρητά, κάρτα, IRIS ή μοιρασμένη. Καθαρές συναρτήσεις, κοινές σε ταμείο (client) και server,
  * ώστε τα ρέστα που βλέπει ο ταμίας να είναι ακριβώς αυτά που γράφονται.
  * Όλα τα ποσά είναι ακέραια λεπτά.
  */
-export type TenderMethod = "cash" | "card" | "other";
+export type TenderMethod = "cash" | "card" | "iris" | "other";
 
 export type TenderInput = {
   /** Το μέρος του συνόλου που πληρώνεται με μετρητά. */
   cashCents: number;
   /** Το μέρος που πληρώνεται με κάρτα. */
   cardCents: number;
+  /** Το μέρος που πληρώνεται με IRIS (άμεση πληρωμή με QR της τράπεζας). */
+  irisCents?: number;
   otherCents?: number;
   /** Τα μετρητά που έδωσε ο πελάτης (≥ cashCents). Αν λείπει: ακριβώς το ποσό. */
   tenderedCashCents?: number | null;
@@ -25,9 +27,10 @@ export function planTender(totalCents: number, t: TenderInput): TenderPlan {
   if (!isCents(totalCents)) throw new Error("Μη έγκυρο σύνολο");
   const cash = t.cashCents ?? 0;
   const card = t.cardCents ?? 0;
+  const iris = t.irisCents ?? 0;
   const other = t.otherCents ?? 0;
-  if (!isCents(cash) || !isCents(card) || !isCents(other)) throw new Error("Μη έγκυρο ποσό πληρωμής");
-  if (cash + card + other !== totalCents) throw new Error("Τα ποσά της πληρωμής δεν συμφωνούν με το σύνολο");
+  if (!isCents(cash) || !isCents(card) || !isCents(iris) || !isCents(other)) throw new Error("Μη έγκυρο ποσό πληρωμής");
+  if (cash + card + iris + other !== totalCents) throw new Error("Τα ποσά της πληρωμής δεν συμφωνούν με το σύνολο");
   const tendered = t.tenderedCashCents ?? cash;
   if (!isCents(tendered)) throw new Error("Μη έγκυρο ποσό μετρητών");
   if (tendered < cash) throw new Error("Τα μετρητά είναι λιγότερα από το ποσό");
@@ -35,6 +38,7 @@ export function planTender(totalCents: number, t: TenderInput): TenderPlan {
   const change = tendered - cash;
   const payments: TenderPayment[] = [];
   if (card > 0) payments.push({ method: "card", amountCents: card, tenderedCents: card, changeCents: 0 });
+  if (iris > 0) payments.push({ method: "iris", amountCents: iris, tenderedCents: iris, changeCents: 0 });
   if (cash > 0) payments.push({ method: "cash", amountCents: cash, tenderedCents: tendered, changeCents: change });
   if (other > 0) payments.push({ method: "other", amountCents: other, tenderedCents: other, changeCents: 0 });
   return { payments, changeCents: change };

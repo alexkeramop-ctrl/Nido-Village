@@ -23,6 +23,8 @@ export type VenueSettings = {
   qrOrdering: boolean;
   /** Παραγγελίες QR (όταν ανοίξουν): τυπώνονται στην κουζίνα/μπαρ μόνο όταν πληρωθούν (όχι τη στιγμή που τις στέλνει ο πελάτης). */
   qrPrintAfterPayment: boolean;
+  /** Η εικόνα QR IRIS της επιχείρησης (από την τράπεζα): εμφανίζεται στο ταμείο όταν ο πελάτης πληρώνει με IRIS. */
+  irisQrAssetId: number | null;
 };
 
 export const DEFAULT_SETTINGS: VenueSettings = {
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: VenueSettings = {
   drinkCostTargetPct: 22,
   qrOrdering: false,
   qrPrintAfterPayment: true,
+  irisQrAssetId: null,
 };
 
 export async function getSettings(): Promise<VenueSettings> {

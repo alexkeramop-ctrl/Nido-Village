@@ -168,6 +168,7 @@ export function ShiftFigures({ shift }: { shift: ShiftDto }) {
       <Row label="Πωλήσεις" value={shift.salesCount} />
       <Row label={`Μετρητά (${shift.byMethod.cash.count})`} value={<Money cents={shift.byMethod.cash.totalCents} />} />
       <Row label={`Κάρτα (${shift.byMethod.card.count})`} value={<Money cents={shift.byMethod.card.totalCents} />} />
+      {shift.byMethod.iris.count > 0 && <Row label={`IRIS (${shift.byMethod.iris.count})`} value={<Money cents={shift.byMethod.iris.totalCents} />} />}
       {(shift.byMethod.other.count > 0 || shift.byMethod.other.totalCents > 0) && <Row label={`Άλλο (${shift.byMethod.other.count})`} value={<Money cents={shift.byMethod.other.totalCents} />} />}
       <Row label="Σύνολο εισπράξεων" value={<Money cents={shift.totalCents} />} strong />
       <div className="border-t border-line my-1.5" />

@@ -112,6 +112,7 @@ function cleanTender(t: Partial<TenderInput> | null | undefined): TenderInput {
   return {
     cashCents: cents(t?.cashCents ?? 0),
     cardCents: cents(t?.cardCents ?? 0),
+    irisCents: cents(t?.irisCents ?? 0),
     tenderedCashCents: t?.tenderedCashCents === null || t?.tenderedCashCents === undefined ? null : cents(t.tenderedCashCents),
   };
 }
@@ -218,5 +219,14 @@ export async function addPaymentAction(
     const res = await addPayment(sessionId, { method: input.method, amountCents: input.amountCents, tenderedCents: input.tenderedCents }, user.id, { cashSessionId: register.openShift.id });
     revalidate(sessionId);
     return { closed: res.closed, changeCents: res.changeCents, paymentId: res.payment.id };
+  });
+}
+
+/** Ο ταμίας ξαναστέλνει τις αποδείξεις που δεν εκδόθηκαν (π.χ. μετά από διακοπή ιντερνέτ). Όσες εκδοθούν τυπώνονται. */
+export async function retryReceiptsTillAction(): Promise<ActionResult<{ tried: number; issued: number }>> {
+  return run(async () => {
+    await requireRole(...ROLES);
+    const { retryReceiptsAndPrint } = await import("@/server/services/billing");
+    return retryReceiptsAndPrint(10, 0);
   });
 }

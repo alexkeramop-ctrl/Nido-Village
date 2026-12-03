@@ -15,7 +15,8 @@ import { planTender, type TenderInput } from "@/lib/tender";
 import type { EmployeeRole, PaymentMethod } from "@/db/schema";
 import { enqueueMany } from "@/server/printing/queue";
 import { buzzerSlip } from "@/server/printing/templates";
-import { closeSessionTx, computeTotals, insertPaymentsTx, issueReceiptForSession, lineTotalCents } from "./billing";
+import { closeSessionTx, computeTotals, insertPaymentsTx, issueReceiptForSession, lineTotalCents, retryReceiptsAndPrint } from "./billing";
+import { fiscalActive, openReceiptAlerts } from "./fiscal";
 import { TILL_TYPE_LABEL, loadRoundContext, recordOrderSlip, resolveLines, sendRoundTx, type CartLine } from "./ordering";
 import { listReadyForPickup, statusOf } from "./public-order";
 import { getOpenShift, listRegisters, shiftSummary, toShiftDto } from "./registers";
@@ -134,6 +135,12 @@ async function saleByClientRef(db: DbLike, clientRef: string): Promise<SaleResul
   };
 }
 
+/** Με αποδείξεις Wrapp: ένας τρόπος πληρωμής ανά απόδειξη (η Wrapp δεν δέχεται μοιρασμένη πληρωμή). */
+async function assertSingleMethodIfFiscal(db: DbLike, payments: { method: string }[]) {
+  if (new Set(payments.map((p) => p.method)).size > 1 && (await fiscalActive(db)))
+    throw new Error("Με τις αποδείξεις myDATA (Wrapp) γίνεται ένας τρόπος πληρωμής ανά απόδειξη: πληρώστε όλο το ποσό με μετρητά, κάρτα ή IRIS.");
+}
+
 /** Εργασίες μετά το commit (φορολογικά). Με defer τρέχουν μετά την απάντηση ώστε το ταμείο να μην περιμένει. */
 function afterCommit(task: () => Promise<void>, defer: boolean): Promise<void> {
   const safe = () => task().catch((e) => console.error("[nido] μετά την πώληση:", e));
@@ -181,6 +188,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
     );
   }
   const plan = planTender(totals.totalCents, input.tender);
+  await assertSingleMethodIfFiscal(db, plan.payments);
   const now = new Date();
 
   let done: { sessionId: number; orderId: number; tableName: string; fiscalLines: Awaited<ReturnType<typeof sendRoundTx>>["fiscalLines"] } | { duplicate: SaleResult };
@@ -258,6 +266,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
   await afterCommit(async () => {
     await recordOrderSlip({ sessionId, orderId, tableName, employeeName: employee.name, lines: fiscalLines, issuedAt: now });
     await issueReceiptForSession(sessionId, employee.id);
+    await retryReceiptsAndPrint(2);
   }, !!opts.deferFiscal);
   emit({ type: "print.changed" });
   emit({ type: "kds.changed" });
@@ -327,6 +336,7 @@ export async function payOrderAtTill(input: PayOrderInput, employee: TillEmploye
     const totals = computeTotals(s.items, discountCents, s.payments);
     if (totals.dueCents < 0) throw new Error("Οι πληρωμές υπερβαίνουν το σύνολο");
     const plan = planTender(totals.dueCents, input.tender);
+    await assertSingleMethodIfFiscal(tx, plan.payments);
 
     const newBuzzer = buzzerNo !== null && buzzerNo !== s.buzzerNo;
     if (newBuzzer) await claimBuzzerTx(tx, buzzerNo, s.id, now);
@@ -377,7 +387,10 @@ export async function payOrderAtTill(input: PayOrderInput, employee: TillEmploye
     };
   });
 
-  await afterCommit(() => issueReceiptForSession(input.sessionId, employee.id), !!opts.deferFiscal);
+  await afterCommit(async () => {
+    await issueReceiptForSession(input.sessionId, employee.id);
+    await retryReceiptsAndPrint(2);
+  }, !!opts.deferFiscal);
   if (result.slips) emit({ type: "print.changed" });
   emit({ type: "session.changed", sessionId: input.sessionId });
   emit({ type: "floor.changed" });
@@ -530,19 +543,22 @@ export async function catalogVersion(db: DbLike): Promise<string> {
 
 export async function tillSnapshot(registerId: number) {
   const db = await getDb();
-  const [pending, ready, shift, off, registers, version] = await Promise.all([
+  const [pending, ready, shift, off, registers, version, fiscalOn] = await Promise.all([
     listPendingForTill(registerId),
     listReadyForPickup(),
     getOpenShift(registerId),
     db.select({ id: schema.products.id }).from(schema.products).where(and(eq(schema.products.active, true), eq(schema.products.available, false))),
     listRegisters(),
     catalogVersion(db),
+    fiscalActive(db),
   ]);
+  // Αποδείξεις myDATA που δεν εκδόθηκαν από αυτό το ταμείο: φαίνονται στον ταμία με κουμπί επανάληψης.
+  const fiscal = fiscalOn ? { on: true, ...(await openReceiptAlerts(registerId)) } : { on: false, count: 0, lastError: null };
   // Τι δέχονται από QR τα ΑΛΛΑ ανοιχτά ταμεία: για να φαίνεται ποιος χώρος μένει χωρίς ταμείο.
   const qrOthers = registers
     .filter((r) => r.id !== registerId && r.openShift)
     .map((r) => ({ registerName: r.name, qrAreaIds: r.openShift!.qrAreaIds, qrTakeaway: r.openShift!.qrTakeaway }));
-  return { pending, ready, shift: shift ? toShiftDto(await shiftSummary(shift.id)) : null, unavailableIds: off.map((p) => p.id), qrOthers, catalogVersion: version };
+  return { pending, ready, shift: shift ? toShiftDto(await shiftSummary(shift.id)) : null, unavailableIds: off.map((p) => p.id), qrOthers, catalogVersion: version, fiscal };
 }
 
 export type TillSnapshot = Awaited<ReturnType<typeof tillSnapshot>>;

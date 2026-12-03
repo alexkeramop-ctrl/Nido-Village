@@ -4,12 +4,14 @@ import { Badge, Field } from "@/components/ui";
 import { FormModal, Section, TableWrap, Toggle, formValues, useActionRunner } from "@/components/admin/common";
 import { saveRegisterAction } from "./actions";
 
-type Register = { id: number; name: string; sort: number; active: boolean; openShift: boolean; areaId: number | null; areaName: string | null };
+type Register = { id: number; name: string; sort: number; active: boolean; openShift: boolean; areaId: number | null; areaName: string | null; receiptStationId: number | null };
+type StationOption = { id: number; name: string };
 type AreaOption = { id: number; name: string; barName: string | null };
 type RegisterModal = { mode: "new" } | { mode: "edit"; register: Register } | null;
 
 /** Τα ταμεία του καταστήματος («Ταμείο 1», «Ταμείο 2»…): προσθήκη, μετονομασία, σειρά, ενεργό/ανενεργό. */
-export function RegistersTable({ registers, areas }: { registers: Register[]; areas: AreaOption[] }) {
+export function RegistersTable({ registers, areas, receiptStations }: { registers: Register[]; areas: AreaOption[]; receiptStations: StationOption[] }) {
+  const stationName = new Map(receiptStations.map((st) => [st.id, st.name]));
   const { run, pending, toastElement } = useActionRunner();
   const [modal, setModal] = useState<RegisterModal>(null);
   const editing = modal?.mode === "edit" ? modal.register : null;
@@ -23,6 +25,7 @@ export function RegistersTable({ registers, areas }: { registers: Register[]; ar
           sort: v.int("sort", editing?.sort ?? registers.length + 1),
           active: editing ? v.bool("active") : true,
           areaId: v.intOrNull("areaId"),
+          receiptStationId: v.intOrNull("receiptStationId"),
         }),
       {
       success: editing ? "Το ταμείο ενημερώθηκε" : "Το ταμείο δημιουργήθηκε",
@@ -46,6 +49,7 @@ export function RegistersTable({ registers, areas }: { registers: Register[]; ar
           <tr>
             <th>Όνομα</th>
             <th>Χώρος</th>
+            <th>Αποδείξεις</th>
             <th className="text-right">Σειρά</th>
             <th>Κατάσταση</th>
             <th data-nosort></th>
@@ -56,6 +60,7 @@ export function RegistersTable({ registers, areas }: { registers: Register[]; ar
             <tr key={r.id} className={r.active ? "" : "opacity-60"}>
               <td className="font-medium">{r.name}</td>
               <td className="text-ink-2">{r.areaName ?? "—"}</td>
+              <td className="text-ink-2">{r.receiptStationId ? (stationName.get(r.receiptStationId) ?? "—") : "Πρώτος εκτυπωτής"}</td>
               <td className="text-right num">{r.sort}</td>
               <td>
                 <span className="flex flex-wrap gap-1.5">
@@ -88,6 +93,16 @@ export function RegistersTable({ registers, areas }: { registers: Register[]; ar
               <option key={a.id} value={a.id}>
                 {a.name}
                 {a.barName ? ` → ${a.barName}` : " (χωρίς δικό του μπαρ)"}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Εκτυπωτής αποδείξεων">
+          <select name="receiptStationId" className="input" defaultValue={editing?.receiptStationId ?? ""}>
+            <option value="">— Ο πρώτος εκτυπωτής αποδείξεων —</option>
+            {receiptStations.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.name}
               </option>
             ))}
           </select>
