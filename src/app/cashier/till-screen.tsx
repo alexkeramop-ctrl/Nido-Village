@@ -764,7 +764,7 @@ export function TillScreen({
                     </button>
                   )}
                   {customer && cart.length > 0 && !ticketsOnly && (
-                    <button type="button" className="btn-secondary btn-lg px-3!" disabled={redeem || discountCents > 0} onClick={() => setDeliveryOpen(true)} title="Delivery: πληρωμή κατά την παράδοση" data-testid="delivery-open">
+                    <button type="button" className="btn-secondary btn-lg px-3!" disabled={redeem || discountCents > 0} onClick={() => setDeliveryOpen(true)} title="Delivery: πληρωμή κατά την παράδοση" aria-label="Delivery" data-testid="delivery-open">
                       🛵
                     </button>
                   )}
@@ -819,9 +819,6 @@ export function TillScreen({
         <Modal open onClose={() => setInfoProduct(null)} title={`${infoProduct.name} · ${formatEuro(infoProduct.priceCents)}`}>
           <ProductInfo product={infoProduct} staff />
           <div className="flex justify-end gap-2 mt-4">
-            <button type="button" className="btn-ghost" onClick={() => setInfoProduct(null)}>
-              Κλείσιμο
-            </button>
             {!unavailable.has(infoProduct.id) && (
               <button
                 type="button"

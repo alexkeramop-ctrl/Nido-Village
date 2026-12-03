@@ -51,20 +51,6 @@ await (async () => {
     await shot(admin, "settings-register-area");
     await admin.keyboard.press("Escape");
 
-    // 2. QR τραπεζιών.
-    await admin.goto(`${BASE}/admin/qr/tables`);
-    await admin.waitForLoadState("networkidle");
-    const ids = {};
-    for (const name of ["Π3", "Κ5"]) {
-      const card = admin.locator("[data-testid^=table-qr-]").filter({ has: admin.getByText(name, { exact: true }) }).first();
-      ids[name] = Number((await card.getAttribute("data-testid")).replace("table-qr-", ""));
-    }
-    if (!(ids["Π3"] > 0 && ids["Κ5"] > 0)) fail("qr/tables: δεν βρέθηκαν τα Π3/Κ5");
-    await shot(admin, "qr-tables");
-
-    const tableText = await admin.locator("[data-testid^=table-qr-]").first().innerText();
-    if (!tableText.includes("Σκάναρε για το μενού")) fail("qr/tables: το QR τραπεζιού δεν γράφει «Σκάναρε για το μενού»");
-
     // 3. Ταμείο 2: άνοιγμα βάρδιας. Οι παραγγελίες QR είναι κλειστές, άρα καμία επιλογή χώρων QR.
     await login(cashier, "2222");
     await cashier.goto(`${BASE}/cashier`);
@@ -78,8 +64,8 @@ await (async () => {
     await cashier.getByRole("navigation", { name: "Κατηγορίες" }).waitFor({ timeout: 20000 });
     if (await cashier.locator("[data-testid=qr-areas-chip]").count()) fail("till: εμφανίζεται «QR: …» ενώ οι παραγγελίες QR είναι κλειστές");
 
-    // 4. Πελάτης: το QR τραπεζιού ανοίγει μόνο το μενού (χωρίς καλάθι/παραγγελία).
-    await customer.goto(`${BASE}/order?t=${ids["Π3"]}`);
+    // 4. Πελάτης: το QR ανοίγει μόνο το μενού (χωρίς καλάθι/παραγγελία).
+    await customer.goto(`${BASE}/order`);
     await customer.getByRole("heading", { name: "Μενού" }).waitFor();
     if (await customer.getByRole("button", { name: /Καλάθι/ }).count()) fail("order: εμφανίζεται καλάθι");
     if ((await customer.locator("[data-testid=menu-item]").count()) < 10) fail("order: λίγα είδη στο μενού");
