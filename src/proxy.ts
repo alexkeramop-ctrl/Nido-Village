@@ -7,7 +7,22 @@ function secret() {
   return new TextEncoder().encode(process.env.NIDO_SECRET ?? "nido-village-dev-secret-change-me");
 }
 
+/**
+ * Online (*.nidovillage.gr) μόνο με https: σε http το PIN και το cookie της σύνδεσης ταξιδεύουν χωρίς κρυπτογράφηση.
+ * Στο κατάστημα (local-first, IP του LAN / localhost) δεν αλλάζει τίποτα.
+ */
+export function httpsRedirect(req: NextRequest): NextResponse | null {
+  const host = (req.headers.get("host") ?? req.nextUrl.host).split(":")[0].toLowerCase();
+  if (!/(^|\.)nidovillage\.gr$/.test(host)) return null;
+  const proto = (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")).split(",")[0].trim().toLowerCase();
+  if (proto !== "http") return null;
+  const url = new URL(req.nextUrl.pathname + req.nextUrl.search, `https://${host}`);
+  return NextResponse.redirect(url, 308);
+}
+
 export async function proxy(req: NextRequest) {
+  const secure = httpsRedirect(req);
+  if (secure) return secure;
   const { pathname } = req.nextUrl;
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
 
