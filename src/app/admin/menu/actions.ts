@@ -25,6 +25,8 @@ export async function saveProductAction(input: {
   active: boolean;
   sort: number;
   modifierGroupIds: number[];
+  description?: string | null;
+  allergens?: string[];
 }) {
   return run(async () => {
     await requireRole("manager", "admin");
@@ -44,6 +46,8 @@ export async function saveProductAction(input: {
       active: input.active,
       sort: input.sort,
       modifierGroupIds: input.modifierGroupIds,
+      description: input.description === undefined ? undefined : String(input.description ?? ""),
+      allergens: Array.isArray(input.allergens) ? input.allergens.map(String) : undefined,
     });
     revalidatePath("/admin/menu");
   });

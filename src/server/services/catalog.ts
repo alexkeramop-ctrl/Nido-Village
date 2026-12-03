@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { emit } from "@/server/events";
+import { cleanAllergens } from "@/lib/allergens";
 
 export async function listVatRates() {
   const db = await getDb();
@@ -91,9 +92,13 @@ export async function upsertProduct(input: {
   sort?: number;
   active?: boolean;
   modifierGroupIds?: number[];
+  description?: string | null;
+  allergens?: string[] | null;
 }) {
   const db = await getDb();
   const values = {
+    ...(input.description !== undefined ? { description: input.description?.trim().slice(0, 500) || null } : {}),
+    ...(input.allergens !== undefined ? { allergens: input.allergens ? cleanAllergens(input.allergens) : null } : {}),
     categoryId: input.categoryId,
     name: input.name.trim(),
     priceCents: Math.max(0, Math.round(input.priceCents)),
@@ -174,6 +179,19 @@ export async function upsertModifier(input: { id?: number; groupId: number; name
 /** Το μενού όπως το βλέπει το PDA: μόνο ενεργά, με ομάδες επιλογών. */
 export async function getMenu() {
   const db = await getDb();
+  // Συστατικά από τις συνταγές της Κοστολόγησης (για το Info του ταμείου· όχι στο δημόσιο μενού).
+  const recipe = await db
+    .select({ productId: schema.recipeLines.productId, name: schema.ingredients.name })
+    .from(schema.recipeLines)
+    .innerJoin(schema.ingredients, eq(schema.ingredients.id, schema.recipeLines.ingredientId))
+    .orderBy(asc(schema.recipeLines.id));
+  const ingredientsOf = new Map<number, string[]>();
+  for (const r of recipe) {
+    if (!r.productId) continue;
+    const list = ingredientsOf.get(r.productId) ?? [];
+    if (!list.includes(r.name)) list.push(r.name);
+    ingredientsOf.set(r.productId, list);
+  }
   const cats = await db.query.categories.findMany({
     where: eq(schema.categories.active, true),
     orderBy: [asc(schema.categories.sort), asc(schema.categories.id)],
@@ -202,6 +220,9 @@ export async function getMenu() {
       priceCents: p.priceCents,
       available: p.available,
       vatRatePct: Number(p.vatRate.ratePct),
+      description: p.description ?? null,
+      allergens: cleanAllergens(p.allergens) as string[],
+      ingredients: ingredientsOf.get(p.id) ?? [],
       modifierGroups: p.modifierGroups
         .filter((pg) => pg.group.active)
         .map((pg) => ({

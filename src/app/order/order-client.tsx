@@ -7,6 +7,7 @@ import { formatEuro } from "@/server/money";
 import type { Menu } from "@/server/services/catalog";
 import type { CartLine } from "@/server/services/ordering";
 import { ContactFooter, type VenueContact } from "@/components/qr/contact";
+import { ProductInfo } from "@/components/ops/product-info";
 import { placeQrOrderAction } from "./actions";
 import { CART_KEY, CUSTOMER_KEY, parseJson, setStoredJson, useStoredValue } from "./cart-store";
 
@@ -100,6 +101,8 @@ export function OrderClient({
   const phone = phoneEdit ?? String(storedCustomer?.phone ?? "").slice(0, 20);
   const [orderNotes, setOrderNotes] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
+  /** Το είδος με ανοιχτές πληροφορίες (κουμπί «i»). */
+  const [infoId, setInfoId] = useState<number | null>(null);
   const [configProduct, setConfigProduct] = useState<MenuProduct | null>(null);
   const [activeCat, setActiveCat] = useState<number | null>(menu[0]?.id ?? null);
   const stickyRef = useRef<HTMLDivElement>(null);
@@ -257,12 +260,29 @@ export function OrderClient({
                   if (!ordering) {
                     const extras = p.modifierGroups.flatMap((g) => g.modifiers.map((m) => (m.priceDeltaCents ? `${m.name} +${formatEuro(m.priceDeltaCents)}` : m.name)));
                     return (
-                      <li key={p.id} className="px-4 py-3.5 flex items-start gap-3" data-testid="menu-item">
-                        <div className="min-w-0 flex-1">
-                          <div className="font-semibold leading-snug">{p.name}</div>
-                          {extras.length > 0 && <div className="text-xs text-ink-3 mt-0.5">{extras.join(" · ")}</div>}
+                      <li key={p.id} className="px-4 py-3.5" data-testid="menu-item">
+                        <div className="flex items-start gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold leading-snug">{p.name}</div>
+                            {p.description && infoId !== p.id && <div className="text-xs text-ink-2 mt-0.5 line-clamp-2">{p.description}</div>}
+                            {extras.length > 0 && <div className="text-xs text-ink-3 mt-0.5">{extras.join(" · ")}</div>}
+                          </div>
+                          <Money cents={p.priceCents} className="font-semibold text-ink-2 shrink-0" />
+                          <button
+                            type="button"
+                            onClick={() => setInfoId(infoId === p.id ? null : p.id)}
+                            aria-expanded={infoId === p.id}
+                            aria-label={`Πληροφορίες ${p.name}`}
+                            className="shrink-0 size-7 rounded-full border border-line bg-white text-xs font-bold text-ink-2"
+                          >
+                            i
+                          </button>
                         </div>
-                        <Money cents={p.priceCents} className="font-semibold text-ink-2 shrink-0" />
+                        {infoId === p.id && (
+                          <div className="mt-2 rounded-xl bg-surface-3 px-3 py-2.5">
+                            <ProductInfo product={p} />
+                          </div>
+                        )}
                       </li>
                     );
                   }

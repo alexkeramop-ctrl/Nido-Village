@@ -1,4 +1,5 @@
 "use client";
+import { ALLERGENS } from "@/lib/allergens";
 import { useMemo, useState } from "react";
 import { Badge, EmptyState, Field, Money } from "@/components/ui";
 import { FormModal, PageHeader, Section, TableWrap, Toggle, formValues, useActionRunner } from "@/components/admin/common";
@@ -22,6 +23,8 @@ type Product = {
   sort: number;
   groupIds: number[];
   groupNames: string[];
+  description: string | null;
+  allergens: string[];
 };
 type Station = { id: number; name: string };
 type VatRate = { id: number; name: string; ratePct: number };
@@ -89,6 +92,8 @@ export function MenuManager({
           active: v.bool("active"),
           sort: v.int("sort"),
           modifierGroupIds: v.ints("groupIds"),
+          description: v.str("description"),
+          allergens: fd.getAll("allergens").map(String),
         }),
       { success: id ? "Το είδος ενημερώθηκε" : "Το είδος δημιουργήθηκε", onSuccess: () => setProdModal(null) },
     );
@@ -348,6 +353,21 @@ export function MenuManager({
           <Toggle name="available" defaultChecked={editingProd?.available ?? true} label="Διαθέσιμο" />
           <Toggle name="active" defaultChecked={editingProd?.active ?? true} label="Ενεργό" />
         </div>
+        <Field label="Περιγραφή (κουμπί Info στο ταμείο και στο QR μενού)" hint="π.χ. «Μοσχαρίσιο μπιφτέκι 190 γρ., cheddar, μπέικον, σάλτσα BBQ, σε ψωμάκι brioche»">
+          <textarea name="description" className="input min-h-20" maxLength={500} defaultValue={editingProd?.description ?? ""} />
+        </Field>
+        <fieldset>
+          <legend className="label">Αλλεργιογόνα (Καν. ΕΕ 1169/2011)</legend>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" data-testid="product-allergens">
+            {ALLERGENS.map((a) => (
+              <label key={a.key} className="flex items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-sm">
+                <input type="checkbox" name="allergens" value={a.key} defaultChecked={editingProd?.allergens.includes(a.key) ?? false} className="h-4 w-4 accent-brand" />
+                <span aria-hidden>{a.icon}</span>
+                <span>{a.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <fieldset>
           <legend className="label">Ομάδες επιλογών</legend>
           {groups.length ? (

@@ -172,6 +172,10 @@ export const products = pgTable(
     available: boolean().notNull().default(true),
     sort: integer().notNull().default(0),
     active: boolean().notNull().default(true),
+    /** Περιγραφή για τον πελάτη (κουμπί Info στο ταμείο και στο QR μενού). */
+    description: text(),
+    /** Αλλεργιογόνα (κλειδιά από το src/lib/allergens.ts). */
+    allergens: jsonb().$type<string[]>(),
   },
   (t) => [index("products_category_idx").on(t.categoryId)],
 );

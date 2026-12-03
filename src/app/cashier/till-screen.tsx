@@ -5,6 +5,7 @@ import { Modal, Money, useToast } from "@/components/ui";
 import { useLive } from "@/components/live";
 import { DiscountModal } from "@/components/ops/discount-modal";
 import { ProductModal, type MenuProduct } from "@/components/ops/product-modal";
+import { ProductInfo } from "@/components/ops/product-info";
 import { addLine, cartCount, cartTotal, lineTotal, toCartLines, type UiLine } from "@/components/ops/cart";
 import { fmtTime } from "@/components/ops/labels";
 import { formatEuro } from "@/server/money";
@@ -106,6 +107,8 @@ export function TillScreen({
   const [pending, setPending] = useState(false);
   const [lastSale, setLastSale] = useState<SaleResult | null>(null);
   const [configProduct, setConfigProduct] = useState<MenuProduct | null>(null);
+  /** Το είδος του οποίου βλέπουμε τις πληροφορίες (κουμπί «i»). */
+  const [infoProduct, setInfoProduct] = useState<MenuProduct | null>(null);
   const [noteKey, setNoteKey] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
@@ -419,26 +422,38 @@ export function TillScreen({
                 const off = unavailable.has(p.id);
                 const inCart = qtyByProduct.get(p.id) ?? 0;
                 return (
+                  <div key={p.id} className="relative">
                   <button
-                    key={p.id}
                     type="button"
                     disabled={off}
                     onClick={() => tapProduct(p)}
                     aria-label={`${p.name}, ${formatEuro(p.priceCents)}${off ? ", εξαντλήθηκε" : ""}`}
-                    className="card relative p-3 min-h-20 text-left flex flex-col touch transition active:scale-[0.97] border-l-4 disabled:opacity-50 disabled:bg-surface-3 hover:bg-white/80"
+                    className="card relative w-full h-full p-3 min-h-20 text-left flex flex-col touch transition active:scale-[0.97] border-l-4 disabled:opacity-50 disabled:bg-surface-3 hover:bg-white/80"
                     style={{ borderLeftColor: color }}
                   >
-                    <span className="font-semibold leading-snug pr-6">{p.name}</span>
+                    <span className="font-semibold leading-snug pr-14">{p.name}</span>
                     <span className="mt-auto pt-1.5 flex items-center justify-between gap-1 text-sm">
                       {off ? <span className="chip bg-danger-soft text-danger">εξαντλήθηκε</span> : <Money cents={p.priceCents} className="text-ink-2" />}
                       {p.modifierGroups.length > 0 && !off && <span className="text-xs text-ink-3">επιλογές ›</span>}
                     </span>
                     {inCart > 0 && (
-                      <span aria-hidden className="absolute top-2 right-2 min-w-6 h-6 px-1.5 rounded-full bg-brand text-white text-xs font-bold flex items-center justify-center num">
+                      <span aria-hidden className="absolute top-2 right-10 min-w-6 h-6 px-1.5 rounded-full bg-brand text-white text-xs font-bold flex items-center justify-center num">
                         {inCart}
                       </span>
                     )}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setInfoProduct(p)}
+                    aria-label={`Πληροφορίες ${p.name}`}
+                    title="Πληροφορίες (περιγραφή, αλλεργιογόνα)"
+                    className={`absolute top-1.5 right-1.5 size-8 rounded-full border text-sm font-bold flex items-center justify-center touch ${
+                      p.description || p.allergens.length ? "border-brand/40 bg-brand-soft text-brand-2" : "border-line bg-white/80 text-ink-3"
+                    }`}
+                  >
+                    i
+                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -676,6 +691,30 @@ export function TillScreen({
           <span className="num">{formatEuro(total)}</span>
         </button>
       </div>
+
+      {infoProduct && (
+        <Modal open onClose={() => setInfoProduct(null)} title={`${infoProduct.name} · ${formatEuro(infoProduct.priceCents)}`}>
+          <ProductInfo product={infoProduct} staff />
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" className="btn-ghost" onClick={() => setInfoProduct(null)}>
+              Κλείσιμο
+            </button>
+            {!unavailable.has(infoProduct.id) && (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  const p = infoProduct;
+                  setInfoProduct(null);
+                  tapProduct(p);
+                }}
+              >
+                Προσθήκη στο καλάθι
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
 
       {configProduct && (
         <ProductModal

@@ -149,3 +149,10 @@ describe("migration 0010_till_codes_tickets", () => {
     }
   });
 });
+
+// Η 0011 (Info είδους): δύο προαιρετικές στήλες.
+describe("migration 0011_product_info", () => {
+  it("προσθέτει μόνο description και allergens, χωρίς NOT NULL", () => {
+    expect(statements("0011_product_info.sql")).toEqual(['ALTER TABLE "products" ADD COLUMN "description" text;', 'ALTER TABLE "products" ADD COLUMN "allergens" jsonb;']);
+  });
+});

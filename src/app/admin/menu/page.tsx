@@ -42,6 +42,8 @@ export default async function MenuPage() {
         sort: p.sort,
         groupIds: p.modifierGroups.map((g) => g.groupId),
         groupNames: p.modifierGroups.map((g) => g.group.name),
+        description: p.description,
+        allergens: p.allergens ?? [],
       }))}
       stations={stations.map((s) => ({ id: s.id, name: s.name }))}
       vatRates={vatRates.filter((v) => v.active).map((v) => ({ id: v.id, name: v.name, ratePct: Number(v.ratePct) }))}

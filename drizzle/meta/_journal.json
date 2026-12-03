@@ -78,6 +78,13 @@
       "when": 1796304063985,
       "tag": "0010_till_codes_tickets",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796304788332,
+      "tag": "0011_product_info",
+      "breakpoints": true
     }
   ]
 }

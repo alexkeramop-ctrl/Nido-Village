@@ -33,7 +33,8 @@ export async function getQrEmployeeId(): Promise<number> {
 export async function getPublicMenu() {
   const menu = await getMenu();
   return menu
-    .map((c) => ({ ...c, products: c.products.filter((p) => p.available) }))
+    // Χωρίς τα συστατικά των συνταγών (εσωτερικά ονόματα, συσκευασίες).
+    .map((c) => ({ ...c, products: c.products.filter((p) => p.available).map((p) => ({ ...p, ingredients: [] as string[] })) }))
     .filter((c) => c.products.length > 0);
 }
 
