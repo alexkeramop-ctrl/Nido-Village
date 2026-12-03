@@ -272,3 +272,98 @@ export async function deleteModifierGroup(id: number) {
   });
   emit({ type: "catalog.changed" });
 }
+
+/* ----------------------- Επιλογές σε όλη μια κατηγορία ----------------------- */
+
+/** Ζάχαρη και γάλα για τα ροφήματα (τιμές ενδεικτικές· αλλάζουν στις Επιλογές ειδών). */
+export const DRINK_OPTIONS: { name: string; options: [string, number][] }[] = [
+  { name: "Ζάχαρη", options: [["Σκέτος", 0], ["Μέτριος", 0], ["Γλυκός", 0], ["Με ζαχαρίνη", 0], ["Με στέβια", 0], ["Καστανή ζάχαρη", 0]] },
+  { name: "Γάλα", options: [["Χωρίς γάλα", 0], ["Φρέσκο γάλα", 0], ["Γάλα εβαπορέ", 0], ["Χωρίς λακτόζη", 30], ["Γάλα βρώμης", 40], ["Γάλα αμυγδάλου", 40]] },
+];
+
+/** Χωρίς τόνους, πεζά: «Ροφήματα» → «ροφηματα». */
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("el");
+/** Κατηγορίες ροφημάτων: καφέδες και ροφήματα (όχι αναψυκτικά, μπύρες, ποτά). */
+export const isDrinkCategory = (name: string) => /καφ|ροφημ|coffee|τσαι/.test(plain(name));
+
+/** Συνδέει (ή αφαιρεί) μια ομάδα επιλογών με ΟΛΑ τα ενεργά είδη των κατηγοριών. Επιστρέφει πόσα είδη άλλαξαν. */
+export async function setGroupForCategories(groupId: number, changes: { categoryId: number; attach: boolean }[]): Promise<number> {
+  const db = await getDb();
+  const group = await db.query.modifierGroups.findFirst({ where: eq(schema.modifierGroups.id, groupId) });
+  if (!group) throw new Error("Η ομάδα δεν βρέθηκε");
+  let changed = 0;
+  await db.transaction(async (tx) => {
+    for (const c of changes) {
+      const products = await tx
+        .select({ id: schema.products.id })
+        .from(schema.products)
+        .where(and(eq(schema.products.categoryId, c.categoryId), eq(schema.products.active, true)));
+      const ids = products.map((p) => p.id);
+      if (!ids.length) continue;
+      const links = await tx.select().from(schema.productModifierGroups).where(inArray(schema.productModifierGroups.productId, ids));
+      if (c.attach) {
+        const missing = ids.filter((id) => !links.some((l) => l.productId === id && l.groupId === groupId));
+        if (missing.length) {
+          await tx.insert(schema.productModifierGroups).values(
+            missing.map((productId) => ({ productId, groupId, sort: links.filter((l) => l.productId === productId).length })),
+          );
+          changed += missing.length;
+        }
+      } else {
+        const having = ids.filter((id) => links.some((l) => l.productId === id && l.groupId === groupId));
+        if (having.length) {
+          await tx
+            .delete(schema.productModifierGroups)
+            .where(and(eq(schema.productModifierGroups.groupId, groupId), inArray(schema.productModifierGroups.productId, having)));
+          changed += having.length;
+        }
+      }
+    }
+  });
+  emit({ type: "catalog.changed" });
+  return changed;
+}
+
+/** Για κάθε ομάδα: σε πόσα από τα ενεργά είδη κάθε κατηγορίας είναι συνδεδεμένη. */
+export async function groupCoverage(): Promise<{ categories: { id: number; name: string; products: number }[]; links: { groupId: number; categoryId: number; count: number }[] }> {
+  const db = await getDb();
+  const cats = await db.query.categories.findMany({ where: eq(schema.categories.active, true), orderBy: [asc(schema.categories.sort), asc(schema.categories.id)] });
+  const counts = await db
+    .select({ categoryId: schema.products.categoryId, n: sql<number>`count(*)::int` })
+    .from(schema.products)
+    .where(eq(schema.products.active, true))
+    .groupBy(schema.products.categoryId);
+  const links = await db
+    .select({ groupId: schema.productModifierGroups.groupId, categoryId: schema.products.categoryId, count: sql<number>`count(*)::int` })
+    .from(schema.productModifierGroups)
+    .innerJoin(schema.products, eq(schema.products.id, schema.productModifierGroups.productId))
+    .where(eq(schema.products.active, true))
+    .groupBy(schema.productModifierGroups.groupId, schema.products.categoryId);
+  const n = new Map(counts.map((c) => [c.categoryId, c.n]));
+  return { categories: cats.map((c) => ({ id: c.id, name: c.name, products: n.get(c.id) ?? 0 })), links };
+}
+
+/**
+ * «Ζάχαρη» και «Γάλα» σε όλους τους καφέδες και τα ροφήματα: φτιάχνει τις ομάδες αν λείπουν (με τις συνηθισμένες
+ * επιλογές) και τις συνδέει με τα είδη των κατηγοριών ροφημάτων. Ό,τι υπάρχει ήδη δεν αλλάζει.
+ */
+export async function ensureDrinkOptions(): Promise<{ createdGroups: string[]; categories: string[]; linked: number }> {
+  const db = await getDb();
+  const groups = await db.query.modifierGroups.findMany();
+  const createdGroups: string[] = [];
+  const ids: number[] = [];
+  for (const def of DRINK_OPTIONS) {
+    let g = groups.find((x) => x.active && plain(x.name) === plain(def.name));
+    if (!g) {
+      [g] = await db.insert(schema.modifierGroups).values({ name: def.name, minSelect: 0, maxSelect: 1 }).returning();
+      await db.insert(schema.modifiers).values(def.options.map(([name, delta], i) => ({ groupId: g!.id, name, priceDeltaCents: delta, sort: i + 1 })));
+      createdGroups.push(def.name);
+    }
+    ids.push(g.id);
+  }
+  const cats = (await db.query.categories.findMany({ where: eq(schema.categories.active, true) })).filter((c) => isDrinkCategory(c.name));
+  let linked = 0;
+  for (const id of ids) linked += await setGroupForCategories(id, cats.map((c) => ({ categoryId: c.id, attach: true })));
+  emit({ type: "catalog.changed" });
+  return { createdGroups, categories: cats.map((c) => c.name), linked };
+}

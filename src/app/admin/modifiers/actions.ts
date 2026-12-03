@@ -41,3 +41,34 @@ export async function deleteGroupAction(id: number) {
     revalidatePath("/admin/menu");
   });
 }
+
+/** Ζάχαρη & γάλα σε όλους τους καφέδες και τα ροφήματα (με ένα πάτημα). */
+export async function ensureDrinkOptionsAction() {
+  return run(async () => {
+    await requireRole("manager", "admin");
+    const { ensureDrinkOptions } = await import("@/server/services/catalog");
+    const r = await ensureDrinkOptions();
+    revalidatePath("/admin/modifiers");
+    revalidatePath("/admin/menu");
+    revalidatePath("/cashier");
+    return r;
+  });
+}
+
+/** Μια ομάδα επιλογών σε όλα τα είδη κάποιων κατηγοριών (ή αφαίρεσή της). */
+export async function setGroupCategoriesAction(groupId: number, changes: { categoryId: number; attach: boolean }[]) {
+  return run(async () => {
+    await requireRole("manager", "admin");
+    if (!Number.isInteger(groupId) || groupId <= 0) throw new Error("Μη έγκυρη ομάδα");
+    const clean = (Array.isArray(changes) ? changes : [])
+      .filter((c) => Number.isInteger(c?.categoryId) && c.categoryId > 0)
+      .map((c) => ({ categoryId: c.categoryId, attach: !!c.attach }))
+      .slice(0, 100);
+    const { setGroupForCategories } = await import("@/server/services/catalog");
+    const n = await setGroupForCategories(groupId, clean);
+    revalidatePath("/admin/modifiers");
+    revalidatePath("/admin/menu");
+    revalidatePath("/cashier");
+    return n;
+  });
+}

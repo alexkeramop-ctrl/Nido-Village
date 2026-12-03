@@ -1,14 +1,16 @@
 import { requirePageUser } from "@/server/page-auth";
-import { listModifierGroups } from "@/server/services/catalog";
+import { groupCoverage, listModifierGroups } from "@/server/services/catalog";
 import { ModifiersManager } from "./modifiers-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function ModifiersPage() {
   await requirePageUser("manager", "admin");
-  const groups = await listModifierGroups(true);
+  const [groups, coverage] = await Promise.all([listModifierGroups(true), groupCoverage()]);
   return (
     <ModifiersManager
+      categories={coverage.categories}
+      links={coverage.links}
       groups={groups.map((g) => ({
         id: g.id,
         name: g.name,

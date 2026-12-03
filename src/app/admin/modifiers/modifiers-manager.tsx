@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
+import { Modal } from "@/components/ui";
 import { Badge, EmptyState, Field, Money } from "@/components/ui";
 import { FormModal, PageHeader, Section, Toggle, formValues, useActionRunner } from "@/components/admin/common";
 import { centsToInput } from "@/components/admin/format";
-import { deleteGroupAction, saveGroupAction, saveModifierAction } from "./actions";
+import { deleteGroupAction, ensureDrinkOptionsAction, saveGroupAction, saveModifierAction, setGroupCategoriesAction } from "./actions";
 
 type Modifier = { id: number; groupId: number; name: string; priceDeltaCents: number; sort: number; active: boolean };
 type Group = { id: number; name: string; minSelect: number; maxSelect: number; active: boolean; modifiers: Modifier[] };
@@ -11,10 +12,29 @@ type Group = { id: number; name: string; minSelect: number; maxSelect: number; a
 type GroupModal = { mode: "new" } | { mode: "edit"; group: Group } | null;
 type ModModal = { mode: "new"; groupId: number } | { mode: "edit"; mod: Modifier } | null;
 
-export function ModifiersManager({ groups }: { groups: Group[] }) {
-  const { run, pending, toastElement } = useActionRunner();
+type Category = { id: number; name: string; products: number };
+type Link = { groupId: number; categoryId: number; count: number };
+
+export function ModifiersManager({ groups, categories, links }: { groups: Group[]; categories: Category[]; links: Link[] }) {
+  const { run, pending, toast, toastElement } = useActionRunner();
   const [groupModal, setGroupModal] = useState<GroupModal>(null);
   const [modModal, setModModal] = useState<ModModal>(null);
+  const [catGroup, setCatGroup] = useState<Group | null>(null);
+  const linked = (groupId: number, categoryId: number) => links.find((l) => l.groupId === groupId && l.categoryId === categoryId)?.count ?? 0;
+  const where = (g: Group) =>
+    categories
+      .filter((c) => linked(g.id, c.id) > 0)
+      .map((c) => `${c.name} ${linked(g.id, c.id)}/${c.products}`)
+      .join(" · ");
+  const drinkOptions = () =>
+    run(() => ensureDrinkOptionsAction(), {
+      onSuccess: (r) =>
+        toast(
+          r.categories.length
+            ? `Ζάχαρη & γάλα σε: ${r.categories.join(", ")}${r.linked ? ` (${r.linked} συνδέσεις)` : " (υπήρχαν ήδη)"}`
+            : "Δεν βρέθηκε κατηγορία καφέδων/ροφημάτων: διάλεξε κατηγορίες από το «Κατηγορίες» κάθε ομάδας.",
+        ),
+    });
 
   const submitGroup = (fd: FormData) => {
     const v = formValues(fd);
@@ -52,9 +72,14 @@ export function ModifiersManager({ groups }: { groups: Group[] }) {
         title="Επιλογές"
         subtitle="Ομάδες επιλογών (π.χ. Ψήσιμο, Extras) και οι επιλογές τους. Συνδέονται με είδη από το Μενού."
         actions={
-          <button className="btn-primary btn-sm" onClick={() => setGroupModal({ mode: "new" })}>
-            + Νέα ομάδα
-          </button>
+          <>
+            <button className="btn-secondary btn-sm" onClick={drinkOptions} disabled={pending} data-testid="drink-options">
+              ☕ Ζάχαρη &amp; γάλα στα ροφήματα
+            </button>
+            <button className="btn-primary btn-sm" onClick={() => setGroupModal({ mode: "new" })}>
+              + Νέα ομάδα
+            </button>
+          </>
         }
       />
 
@@ -77,6 +102,9 @@ export function ModifiersManager({ groups }: { groups: Group[] }) {
                   <button className="btn-ghost btn-sm" onClick={() => setGroupModal({ mode: "edit", group: g })}>
                     Επεξεργασία
                   </button>
+                  <button className="btn-ghost btn-sm" onClick={() => setCatGroup(g)} aria-label={`Κατηγορίες ${g.name}`}>
+                    Κατηγορίες
+                  </button>
                   <button className="btn-ghost btn-sm text-danger" onClick={() => removeGroup(g)} disabled={pending} aria-label={`Διαγραφή ${g.name}`}>
                     Διαγραφή
                   </button>
@@ -87,6 +115,9 @@ export function ModifiersManager({ groups }: { groups: Group[] }) {
               }
               flush
             >
+              <p className="px-4 py-2 text-xs text-ink-2 border-b border-line" data-testid={`group-where-${g.id}`}>
+                {where(g) ? `Σε: ${where(g)}` : "Δεν είναι σε κανένα είδος ακόμη: πάτα «Κατηγορίες» ή διάλεξέ την στο Μενού."}
+              </p>
               {g.modifiers.length ? (
                 <table className="table-grid">
                   <thead>
@@ -130,6 +161,24 @@ export function ModifiersManager({ groups }: { groups: Group[] }) {
         <EmptyState title="Δεν υπάρχουν ομάδες επιλογών" hint="Δημιούργησε π.χ. «Ψήσιμο» με επιλογές Σενιάν / Μέτριο / Καλοψημένο." />
       )}
 
+      {catGroup && (
+        <CategoriesModal
+          group={catGroup}
+          categories={categories}
+          linked={(c) => linked(catGroup.id, c)}
+          pending={pending}
+          onClose={() => setCatGroup(null)}
+          onSave={(changes) =>
+            run(() => setGroupCategoriesAction(catGroup.id, changes), {
+              onSuccess: (n) => {
+                toast(n ? `Ενημερώθηκαν ${n} είδη` : "Καμία αλλαγή");
+                setCatGroup(null);
+              },
+            })
+          }
+        />
+      )}
+
       <FormModal open={groupModal !== null} onClose={() => setGroupModal(null)} title={editingGroup ? "Επεξεργασία ομάδας" : "Νέα ομάδα επιλογών"} onSubmit={submitGroup} pending={pending}>
         <Field label="Όνομα">
           <input name="name" className="input" required defaultValue={editingGroup?.name ?? ""} autoFocus />
@@ -160,5 +209,70 @@ export function ModifiersManager({ groups }: { groups: Group[] }) {
         <Toggle name="active" defaultChecked={editingMod?.active ?? true} label="Ενεργή" />
       </FormModal>
     </div>
+  );
+}
+
+/** Σε ποιες κατηγορίες ισχύει μια ομάδα: τσεκαρισμένη = σε όλα τα είδη της κατηγορίας. Η «μερική» μένει όπως είναι αν δεν την αγγίξεις. */
+function CategoriesModal({
+  group,
+  categories,
+  linked,
+  pending,
+  onClose,
+  onSave,
+}: {
+  group: Group;
+  categories: Category[];
+  linked: (categoryId: number) => number;
+  pending: boolean;
+  onClose: () => void;
+  onSave: (changes: { categoryId: number; attach: boolean }[]) => void;
+}) {
+  const [picked, setPicked] = useState<Map<number, boolean>>(new Map());
+  const state = (c: Category) => (picked.has(c.id) ? (picked.get(c.id) ? "all" : "none") : linked(c.id) === 0 ? "none" : linked(c.id) >= c.products ? "all" : "some");
+  return (
+    <Modal open onClose={onClose} title={`«${group.name}» σε κατηγορίες`}>
+      <div className="space-y-3">
+        <p className="text-sm text-ink-2">Τσέκαρε για να μπει σε όλα τα είδη της κατηγορίας, ξετσέκαρε για να βγει. Εξαιρέσεις ανά είδος γίνονται από το Μενού.</p>
+        <ul className="space-y-1 max-h-[55dvh] overflow-y-auto">
+          {categories.map((c) => {
+            const st = state(c);
+            return (
+              <li key={c.id}>
+                <label className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-3">
+                  <input
+                    type="checkbox"
+                    className="size-5"
+                    checked={st === "all"}
+                    ref={(el) => {
+                      if (el) el.indeterminate = st === "some";
+                    }}
+                    onChange={(e) => setPicked((m) => new Map(m).set(c.id, e.target.checked))}
+                    disabled={!c.products}
+                  />
+                  <span className="flex-1">{c.name}</span>
+                  <span className="text-xs text-ink-3 num">
+                    {st === "some" ? `${linked(c.id)}/${c.products}` : `${c.products} είδη`}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Άκυρο
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={pending || picked.size === 0}
+            onClick={() => onSave([...picked.entries()].map(([categoryId, attach]) => ({ categoryId, attach })))}
+          >
+            Αποθήκευση
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
