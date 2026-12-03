@@ -156,3 +156,15 @@ describe("migration 0011_product_info", () => {
     expect(statements("0011_product_info.sql")).toEqual(['ALTER TABLE "products" ADD COLUMN "description" text;', 'ALTER TABLE "products" ADD COLUMN "allergens" jsonb;']);
   });
 });
+
+// Η 0012 (πελάτες, σφραγίδες, delivery): νέοι πίνακες + δύο προαιρετικές στήλες στις συνεδρίες.
+describe("migration 0012_customers_loyalty", () => {
+  it("είναι προσθετική και εφαρμόζεται πάνω σε βάση με πωλήσεις", async () => {
+    const sql = readFileSync("drizzle/0012_customers_loyalty.sql", "utf8");
+    expect(sql.replace(/ON DELETE no action ON UPDATE no action/g, "")).not.toMatch(/\bDROP\b|\bDELETE\b|\bUPDATE\b|\bTRUNCATE\b|ALTER COLUMN|RENAME/i);
+    for (const stmt of statements("0012_customers_loyalty.sql")) {
+      expect(stmt).toMatch(/^(CREATE TABLE|ALTER TABLE "\w+" ADD (COLUMN|CONSTRAINT)|CREATE (UNIQUE )?INDEX)/);
+      if (/^ALTER TABLE "table_sessions" ADD COLUMN/.test(stmt)) expect(stmt).not.toMatch(/NOT NULL/);
+    }
+  });
+});

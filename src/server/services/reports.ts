@@ -33,8 +33,8 @@ function tzOffsetMinutes(date: Date): number {
   return Math.round((asUtc - date.getTime()) / 60000);
 }
 
-export function todayAthens(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+export function todayAthens(at: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 }
 
 export function addDays(isoDate: string, days: number): string {

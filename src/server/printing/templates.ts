@@ -150,6 +150,40 @@ export function entryTicket(i: { venueName: string; registerName: string; saleNo
   return t.doc();
 }
 
+/** Δελτίο delivery για τον διανομέα: πελάτης, τηλέφωνο, διεύθυνση, είδη και ποσό προς είσπραξη. */
+export function deliverySlip(i: {
+  venueName: string;
+  orderNo: number;
+  time: Date;
+  name: string;
+  phone: string;
+  address: string;
+  notes: string | null;
+  lines: { qty: number; name: string; modifiers: string[]; lineTotalCents: number }[];
+  totalCents: number;
+}): TicketDoc {
+  const t = new Ticket();
+  t.beep();
+  t.text(i.venueName, { align: "center", bold: true });
+  t.title("DELIVERY");
+  t.row(`Αρ. ${i.orderNo}`, fmtDateTime(i.time));
+  t.hr("=");
+  t.text(i.name, { bold: true, size: 2 });
+  t.text(`Τηλ. ${i.phone}`, { bold: true });
+  t.text(i.address, { bold: true });
+  if (i.notes) t.text(`ΣΗΜ.: ${i.notes}`, { bold: true });
+  t.hr();
+  for (const l of i.lines) {
+    t.row(`${l.qty} x ${l.name}`, formatEuro(l.lineTotalCents));
+    for (const m of l.modifiers) t.text(`     + ${m}`);
+  }
+  t.hr();
+  t.row("ΠΡΟΣ ΕΙΣΠΡΑΞΗ", formatEuro(i.totalCents), { bold: true, size: 2 });
+  t.center("Η απόδειξη εκδίδεται με την πληρωμή στο ταμείο.");
+  t.cut();
+  return t.doc();
+}
+
 export type BillLine = { qty: number; name: string; modifiers: string[]; lineTotalCents: number };
 export type VatBreakdown = { ratePct: number; netCents: number; vatCents: number; grossCents: number }[];
 

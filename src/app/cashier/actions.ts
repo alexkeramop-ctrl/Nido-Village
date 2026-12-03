@@ -10,7 +10,8 @@ import type { TenderInput } from "@/lib/tender";
 import type { CartLine } from "@/server/services/ordering";
 import { markPickedUp } from "@/server/services/public-order";
 import { closeRegisterShift, listRegisters, openRegisterShift, setShiftQr, toShiftDto, type ShiftDto, type ShiftQr } from "@/server/services/registers";
-import { payOrderAtTill, quickSale, type PayOrderInput, type QuickSaleInput, type SaleDiscount, type SaleResult } from "@/server/services/till";
+import { deliveryOrder, payOrderAtTill, quickSale, type DeliveryInput, type PayOrderInput, type QuickSaleInput, type SaleDiscount, type SaleResult } from "@/server/services/till";
+import { customerCard, upsertCustomer, type CustomerCard, type CustomerInput } from "@/server/services/customers";
 
 const ROLES: EmployeeRole[] = ["cashier", "manager", "admin"];
 const MAX_LINES = 60;
@@ -143,10 +144,56 @@ export async function quickSaleAction(input: QuickSaleInput): Promise<ActionResu
         discount: cleanDiscount(input?.discount),
         tender: cleanTender(input?.tender),
         expectedTotalCents: Number.isInteger(input?.expectedTotalCents) && Number(input.expectedTotalCents) >= 0 ? Number(input.expectedTotalCents) : null,
+        customerId: posInt(input?.customerId) || null,
+        redeemReward: input?.redeemReward === true,
       },
       user,
       { deferFiscal: true },
     );
+  });
+}
+
+/** Delivery με τηλέφωνο: στέλνεται τώρα στην κουζίνα, πληρώνεται κατά την παράδοση (από τα «Προς πληρωμή»). */
+export async function deliveryOrderAction(input: DeliveryInput): Promise<ActionResult<{ sessionId: number; totalCents: number; duplicate: boolean }>> {
+  return run(async () => {
+    const user = await requireRole(...ROLES);
+    await assertShiftAllowed(user.id, posInt(input?.cashSessionId));
+    const r = await deliveryOrder(
+      {
+        cashSessionId: posInt(input?.cashSessionId),
+        clientRef: String(input?.clientRef ?? "").slice(0, 64),
+        customerId: posInt(input?.customerId),
+        address: String(input?.address ?? ""),
+        lines: cleanLines(input?.lines),
+        notes: input?.notes ? String(input.notes).trim().slice(0, 200) : null,
+        expectedTotalCents: Number.isInteger(input?.expectedTotalCents) && Number(input.expectedTotalCents) >= 0 ? Number(input.expectedTotalCents) : null,
+      },
+      user,
+    );
+    return r;
+  });
+}
+
+/** Νέος πελάτης ή αλλαγή στοιχείων από το ταμείο. Επιστρέφει την καρτέλα του. */
+export async function saveCustomerTillAction(input: CustomerInput): Promise<ActionResult<CustomerCard>> {
+  return run(async () => {
+    const user = await requireRole(...ROLES);
+    const row = await upsertCustomer(
+      {
+        id: posInt(input?.id) || undefined,
+        name: String(input?.name ?? ""),
+        phone: String(input?.phone ?? ""),
+        email: input?.email ? String(input.email) : null,
+        address: input?.address === undefined ? undefined : String(input.address ?? ""),
+        kids: Array.isArray(input?.kids) ? input.kids : undefined,
+        marketingConsent: input?.marketingConsent === true,
+      },
+      user.id,
+    );
+    if (!row.phone) throw new Error("Για την κάρτα χρειάζεται κινητό");
+    const card = await customerCard(row.id);
+    if (!card) throw new Error("Ο πελάτης δεν βρέθηκε");
+    return card;
   });
 }
 

@@ -13,7 +13,10 @@ import type { TenderInput } from "@/lib/tender";
 import type { Menu } from "@/server/services/catalog";
 import type { ShiftDto } from "@/server/services/registers";
 import type { SaleResult, TillSnapshot } from "@/server/services/till";
-import { quickSaleAction, retryReceiptsTillAction, selectRegisterAction, setShiftQrAction } from "./actions";
+import { deliveryOrderAction, quickSaleAction, retryReceiptsTillAction, selectRegisterAction, setShiftQrAction } from "./actions";
+import { CustomerChip, CustomerPicker, DeliveryModal } from "./customer-panel";
+import { rewardLineIndex } from "@/lib/loyalty";
+import type { CustomerCard } from "@/server/services/customers";
 import { OrdersSheet } from "./pending-list";
 import { PayPanel } from "./pay-panel";
 import { CloseShiftModal, ShiftReport } from "./shift-panels";
@@ -109,6 +112,11 @@ export function TillScreen({
   const [configProduct, setConfigProduct] = useState<MenuProduct | null>(null);
   /** Το είδος του οποίου βλέπουμε τις πληροφορίες (κουμπί «i»). */
   const [infoProduct, setInfoProduct] = useState<MenuProduct | null>(null);
+  /** Ο πελάτης της κάρτας σε αυτή την πώληση, και αν εξαργυρώνει δώρο. */
+  const [customer, setCustomer] = useState<CustomerCard | null>(null);
+  const [redeem, setRedeem] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState<"pick" | "edit" | null>(null);
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [noteKey, setNoteKey] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
@@ -174,6 +182,8 @@ export function TillScreen({
 
   /* ------------------------------ κατάλογος ------------------------------ */
   const unavailable = useMemo(() => new Set(snap.unavailableIds), [snap.unavailableIds]);
+  const productById = useMemo(() => new Map(menu.flatMap((c) => c.products).map((p) => [p.id, p])), [menu]);
+  const productCategory = useMemo(() => new Map(menu.flatMap((c) => c.products.map((p) => [p.id, c.id] as const))), [menu]);
   const frequent = useMemo<Shown[]>(() => {
     const all = menu.flatMap((c) => c.products.map((product) => ({ product, color: c.color })));
     const byId = new Map(all.map((x) => [x.product.id, x]));
@@ -200,8 +210,18 @@ export function TillScreen({
   /* ------------------------------- καλάθι ------------------------------- */
   const count = cartCount(cart);
   const subtotal = cartTotal(cart);
-  const discountCents = discount ? Math.min(discount.cents, subtotal) : 0;
-  const total = subtotal - discountCents;
+  // Δώρο κάρτας: ίδιος κανόνας με τον server (src/lib/loyalty.ts): το ακριβότερο επιλέξιμο τεμάχιο γίνεται δωρεάν.
+  const rewardIdx =
+    redeem && customer?.rewardReady
+      ? rewardLineIndex(
+          cart.map((l) => ({ unitGrossCents: lineTotal({ ...l, qty: 1 }), categoryId: productCategory.get(l.productId) ?? 0, qty: l.qty })),
+          customer,
+          customer.rewardCategoryIds,
+        )
+      : null;
+  const rewardCents = rewardIdx !== null ? lineTotal({ ...cart[rewardIdx], qty: 1 }) : 0;
+  const discountCents = discount && rewardIdx === null ? Math.min(discount.cents, subtotal) : 0;
+  const total = subtotal - discountCents - rewardCents;
 
   // Άδειασε το καλάθι (π.χ. αφαίρεση γραμμής-γραμμής): ο επόμενος πελάτης ξεκινά καθαρά, χωρίς έκπτωση/βομβητή/όνομα.
   const [prevCount, setPrevCount] = useState(cart.length);
@@ -211,6 +231,8 @@ export function TillScreen({
       setDiscount(null);
       setBuzzer("");
       setCustomerName("");
+      setCustomer(null);
+      setRedeem(false);
       setPayRef(null);
       setRepriced(false);
       setView("cart");
@@ -236,6 +258,8 @@ export function TillScreen({
     setCart([]);
     setBuzzer("");
     setCustomerName("");
+    setCustomer(null);
+    setRedeem(false);
     setDiscount(null);
     setPayRef(null);
     setNoteKey(null);
@@ -276,6 +300,8 @@ export function TillScreen({
         discount: discountCents > 0 && discount ? { cents: discountCents, reason: discount.reason } : null,
         tender,
         expectedTotalCents: total,
+        customerId: customer?.id ?? null,
+        redeemReward: rewardIdx !== null,
       });
       if (!r.ok) {
         toast(r.error, "danger");
@@ -287,8 +313,40 @@ export function TillScreen({
       setSnap((s) => (s.shift ? { ...s, shift: withSale(s.shift, r.data) } : s));
       clearSale();
       refreshSoon();
+      const lo = r.data.loyalty;
+      if (lo) toast(`${lo.rewardRedeemed ? "🎁 Δώρο εξαργυρώθηκε · " : ""}⭐ ${lo.customerName}: ${lo.stamps}/${lo.stampsForReward}${lo.stamped ? " (+1 σφραγίδα)" : ""}`);
     } catch {
       toast("Δεν ολοκληρώθηκε (πρόβλημα σύνδεσης). Πάτησε ξανά «Ολοκλήρωση»: δεν θα χρεωθεί δεύτερη φορά.", "danger");
+    } finally {
+      submitting.current = false;
+      setPending(false);
+    }
+  };
+
+  /** Delivery: στέλνεται στην κουζίνα τώρα, πληρώνεται αργότερα από τα «Προς πληρωμή». */
+  const sendDelivery = async (address: string, notes: string) => {
+    const shift = snap.shift;
+    if (submitting.current || !customer || !shift || !cart.length) return;
+    let ref = payRef;
+    if (!ref) {
+      ref = newClientRef();
+      setPayRef(ref);
+    }
+    submitting.current = true;
+    setPending(true);
+    try {
+      const r = await deliveryOrderAction({ cashSessionId: shift.id, clientRef: ref, customerId: customer.id, address, notes, lines: toCartLines(cart), expectedTotalCents: total });
+      if (!r.ok) {
+        toast(r.error, "danger");
+        refreshSoon();
+        return;
+      }
+      toast(`🛵 Delivery στάλθηκε · ${customer.name} · ${formatEuro(r.data.totalCents)} στην παράδοση`);
+      setDeliveryOpen(false);
+      clearSale();
+      refreshSoon();
+    } catch {
+      toast("Δεν ολοκληρώθηκε (πρόβλημα σύνδεσης). Πάτησε ξανά: δεν θα σταλεί δεύτερη φορά.", "danger");
     } finally {
       submitting.current = false;
       setPending(false);
@@ -565,6 +623,35 @@ export function TillScreen({
                 </div>
               </div>
 
+              <div className="px-3 pt-2">
+                {customer ? (
+                  <CustomerChip
+                    card={customer}
+                    favorites={customer.favoriteProductIds.flatMap((id) => (productById.get(id) ? [{ id, name: productById.get(id)!.name }] : [])).slice(0, 3)}
+                    redeem={redeem}
+                    onRedeem={(on) => {
+                      setRedeem(on);
+                      if (on) setDiscount(null);
+                      setPayRef(null);
+                    }}
+                    onAddFavorite={(id) => {
+                      const p = productById.get(id);
+                      if (p) tapProduct(p);
+                    }}
+                    onEdit={() => setPickerOpen("edit")}
+                    onClear={() => {
+                      setCustomer(null);
+                      setRedeem(false);
+                      setPayRef(null);
+                    }}
+                  />
+                ) : (
+                  <button type="button" className="btn-secondary btn-sm w-full" onClick={() => setPickerOpen("pick")} data-testid="customer-open">
+                    👤 Πελάτης · κάρτα σφραγίδων
+                  </button>
+                )}
+              </div>
+
               <div className="flex-1 min-h-0 overflow-y-auto px-3">
                 {cart.length === 0 ? (
                   lastSale ? (
@@ -655,6 +742,15 @@ export function TillScreen({
                     <Money cents={-discountCents} />
                   </div>
                 )}
+                {rewardIdx !== null && (
+                  <div className="flex items-center justify-between text-sm text-ok font-semibold" data-testid="cart-reward">
+                    <span>🎁 Δώρο κάρτας · {cart[rewardIdx].name}</span>
+                    <Money cents={-rewardCents} />
+                  </div>
+                )}
+                {redeem && rewardIdx === null && cart.length > 0 && customer && (
+                  <p className="text-xs text-warn">Δεν υπάρχει στο καλάθι είδος για δώρο (έως {formatEuro(customer.rewardMaxCents)}, από τις κατηγορίες του δώρου).</p>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-ink-2">
                     Σύνολο · <span className="num">{count}</span> {count === 1 ? "είδος" : "είδη"}
@@ -665,6 +761,11 @@ export function TillScreen({
                   {cart.length > 0 && (
                     <button type="button" className="btn-ghost btn-sm text-danger!" onClick={clearSale} aria-label="Άδειασμα καλαθιού">
                       Άδειασμα
+                    </button>
+                  )}
+                  {customer && cart.length > 0 && !ticketsOnly && (
+                    <button type="button" className="btn-secondary btn-lg px-3!" disabled={redeem || discountCents > 0} onClick={() => setDeliveryOpen(true)} title="Delivery: πληρωμή κατά την παράδοση" data-testid="delivery-open">
+                      🛵
                     </button>
                   )}
                   <button type="button" className="btn-primary btn-lg flex-1 px-3!" disabled={!cart.length} onClick={() => goPay(false)}>
@@ -692,6 +793,28 @@ export function TillScreen({
         </button>
       </div>
 
+      {pickerOpen && (
+        <CustomerPicker
+          initial={pickerOpen === "edit" ? customer : null}
+          onClose={() => setPickerOpen(null)}
+          onPick={(card) => {
+            setCustomer(card);
+            setRedeem(false);
+            setPayRef(null);
+            setPickerOpen(null);
+            if (!customerName.trim()) setCustomerName(card.name.split(" ")[0] ?? "");
+          }}
+        />
+      )}
+      {deliveryOpen && customer && (
+        <DeliveryModal
+          card={customer}
+          totalText={formatEuro(total)}
+          pending={pending}
+          onClose={() => setDeliveryOpen(false)}
+          onSend={(address, notes) => void sendDelivery(address, notes)}
+        />
+      )}
       {infoProduct && (
         <Modal open onClose={() => setInfoProduct(null)} title={`${infoProduct.name} · ${formatEuro(infoProduct.priceCents)}`}>
           <ProductInfo product={infoProduct} staff />

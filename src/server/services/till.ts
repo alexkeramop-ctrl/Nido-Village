@@ -14,11 +14,13 @@ import { isUniqueViolation } from "@/server/util";
 import { planTender, type TenderInput } from "@/lib/tender";
 import type { EmployeeRole, PaymentMethod } from "@/db/schema";
 import { enqueueMany } from "@/server/printing/queue";
-import { buzzerSlip, entryTicket } from "@/server/printing/templates";
+import { buzzerSlip, deliverySlip, entryTicket } from "@/server/printing/templates";
 import { getSettings } from "./settings";
 import { closeSessionTx, computeTotals, insertPaymentsTx, issueReceiptForSession, lineTotalCents, retryReceiptsAndPrint } from "./billing";
 import { fiscalActive, openReceiptAlerts } from "./fiscal";
-import { TILL_TYPE_LABEL, loadRoundContext, recordOrderSlip, resolveLines, sendRoundTx, type CartLine } from "./ordering";
+import { TILL_TYPE_LABEL, loadRoundContext, recordOrderSlip, resolveLines, sendRoundTx, type CartLine, type ResolvedLine } from "./ordering";
+import { getLoyaltySettings, recordPurchaseTx, redeemRewardTx, rewardCategoryIds } from "./customers";
+import { rewardLineIndex } from "@/lib/loyalty";
 import { listReadyForPickup, statusOf } from "./public-order";
 import { getOpenShift, listRegisters, shiftSummary, toShiftDto } from "./registers";
 import { athensDayStart, todayAthens } from "./reports";
@@ -39,7 +41,13 @@ export type QuickSaleInput = {
   tender: TenderInput;
   /** Το σύνολο που έβλεπε ο ταμίας. Αν διαφέρει από τις τρέχουσες τιμές, η πώληση απορρίπτεται με σαφές μήνυμα. */
   expectedTotalCents?: number | null;
+  /** Ο πελάτης της κάρτας (σφραγίδα, ιστορικό, «συνηθισμένα»). */
+  customerId?: number | null;
+  /** Εξαργύρωση δώρου κάρτας: το ακριβότερο επιλέξιμο τεμάχιο γίνεται δωρεάν (−Ν σφραγίδες). */
+  redeemReward?: boolean;
 };
+
+export type LoyaltyResult = { customerName: string; stamped: boolean; stamps: number; stampsForReward: number; rewardRedeemed: boolean };
 
 export type SaleResult = {
   sessionId: number;
@@ -51,6 +59,7 @@ export type SaleResult = {
   payments: { method: PaymentMethod; amountCents: number }[];
   /** true όταν το ίδιο clientRef είχε ήδη καταχωρηθεί (δεν έγινε δεύτερη πώληση). */
   duplicate: boolean;
+  loyalty?: LoyaltyResult | null;
 };
 
 export const CLIENT_REF_CONSTRAINT = "table_sessions_clientRef_unique";
@@ -174,7 +183,15 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
   if (!lines.length) throw new Error("Το καλάθι είναι άδειο");
 
   const round = await loadRoundContext(db, lines);
-  const resolved = resolveLines(lines, round.products);
+  let resolved = resolveLines(lines, round.products);
+  const customer = input.customerId ? await loadCustomer(db, input.customerId) : null;
+  let rewardRedeemed = false;
+  if (input.redeemReward) {
+    if (!customer) throw new Error("Διάλεξε πρώτα τον πελάτη της κάρτας");
+    if ((input.discount?.cents ?? 0) > 0) throw new Error("Το δώρο της κάρτας δεν συνδυάζεται με έκπτωση");
+    resolved = await applyRewardToLines(db, resolved);
+    rewardRedeemed = true;
+  }
   const wanted = Math.max(0, Math.round(input.discount?.cents ?? 0));
   const reason = input.discount?.reason?.trim().slice(0, 120) ?? "";
   if (wanted > 0) {
@@ -200,6 +217,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
   await assertSingleMethodIfFiscal(db, plan.payments);
   const now = new Date();
 
+  let loyalty: LoyaltyResult | null = null;
   let done: { sessionId: number; orderId: number; tableName: string; fiscalLines: Awaited<ReturnType<typeof sendRoundTx>>["fiscalLines"] } | { duplicate: SaleResult };
   try {
     done = await db.transaction(async (tx) => {
@@ -216,8 +234,10 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
           tableId: null,
           orderType: "takeaway",
           source: "till",
-          label: customerName,
-          customerName,
+          label: customerName ?? customer?.name ?? null,
+          customerName: customerName ?? customer?.name ?? null,
+          customerPhone: customer?.phone ?? null,
+          customerId: customer?.id ?? null,
           buzzerNo,
           clientRef,
           status: "closed",
@@ -249,6 +269,11 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
         now,
       });
       await insertPaymentsTx(tx, { sessionId: session.id, cashSessionId: shift.id, payments: plan.payments, employeeId: employee.id, now });
+      if (customer) {
+        if (rewardRedeemed) await redeemRewardTx(tx, { customerId: customer.id, sessionId: session.id, employeeId: employee.id, now });
+        const r = await recordPurchaseTx(tx, { customerId: customer.id, sessionId: session.id, paidCents: totals.totalCents, employeeId: employee.id, now });
+        loyalty = { customerName: customer.name, ...r, rewardRedeemed };
+      }
       // Εισιτήρια εισόδου (π.χ. πάρκο): ένα εισιτήριο με την ώρα εισόδου, στον εκτυπωτή αποδείξεων του ταμείου.
       const tickets = resolved.filter((r) => r.product.category.ticket);
       if (tickets.length) {
@@ -303,7 +328,152 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
     changeCents: plan.changeCents,
     payments: plan.payments.map((p) => ({ method: p.method, amountCents: p.amountCents })),
     duplicate: false,
+    loyalty,
   };
+}
+
+/** Ο πελάτης της κάρτας για πώληση (πρέπει να έχει κινητό: με αυτό βρίσκεται). */
+async function loadCustomer(db: DbLike, id: number) {
+  const c = await db.query.customers.findFirst({ where: eq(schema.customers.id, id) });
+  if (!c || !c.phone) throw new Error("Ο πελάτης δεν βρέθηκε");
+  return c;
+}
+
+/**
+ * Δώρο κάρτας: ΕΝΑ τεμάχιο (το ακριβότερο επιλέξιμο, έως τη μέγιστη αξία) γίνεται γραμμή με τιμή 0 «(δώρο)».
+ * Έτσι ο ΦΠΑ των υπόλοιπων γραμμών μένει σωστός και η κουζίνα/αποθήκη βλέπουν κανονικά το είδος.
+ * Ίδιος κανόνας με το ταμείο (src/lib/loyalty.ts).
+ */
+async function applyRewardToLines(db: DbLike, resolved: ResolvedLine[]): Promise<ResolvedLine[]> {
+  const s = await getLoyaltySettings(db);
+  const eligible = await rewardCategoryIds(db, s);
+  const idx = rewardLineIndex(
+    resolved.map((r) => ({ unitGrossCents: r.product.priceCents + r.mods.reduce((n, m) => n + m.priceDeltaCents, 0), categoryId: r.product.categoryId, qty: r.line.qty })),
+    s,
+    eligible,
+  );
+  if (idx === null) throw new Error(`Δεν υπάρχει στο καλάθι είδος για δώρο (έως ${(s.rewardMaxCents / 100).toFixed(2).replace(".", ",")} €, από τις κατηγορίες του δώρου).`);
+  const r = resolved[idx];
+  const free: ResolvedLine = {
+    line: { ...r.line, qty: 1 },
+    product: { ...r.product, priceCents: 0, name: `${r.product.name} (δώρο)` },
+    mods: r.mods.map((m) => ({ ...m, priceDeltaCents: 0 })),
+  };
+  const out = [...resolved];
+  if (r.line.qty > 1) out.splice(idx, 1, { ...r, line: { ...r.line, qty: r.line.qty - 1 } }, free);
+  else out.splice(idx, 1, free);
+  return out;
+}
+
+export type DeliveryInput = {
+  cashSessionId: number;
+  clientRef: string;
+  customerId: number;
+  /** Η διεύθυνση παράδοσης (αποθηκεύεται και στην καρτέλα του πελάτη). */
+  address: string;
+  lines: CartLine[];
+  notes?: string | null;
+  expectedTotalCents?: number | null;
+};
+
+/**
+ * Delivery με τηλέφωνο: η παραγγελία πάει ΤΩΡΑ στην κουζίνα/μπαρ και τυπώνεται δελτίο για τον διανομέα (διεύθυνση,
+ * τηλέφωνο, ποσό). Πληρώνεται κατά την παράδοση από τα «Προς πληρωμή» του ταμείου· τότε εκδίδεται η απόδειξη και
+ * μπαίνει η σφραγίδα.
+ */
+export async function deliveryOrder(input: DeliveryInput, employee: TillEmployee): Promise<{ sessionId: number; totalCents: number; duplicate: boolean }> {
+  const db = await getDb();
+  const clientRef = String(input.clientRef ?? "").trim();
+  if (clientRef.length < 8 || clientRef.length > 64) throw new Error("Μη έγκυρο αναγνωριστικό πώλησης");
+  const address = String(input.address ?? "").trim().replace(/\s+/g, " ").slice(0, 200);
+  if (address.length < 5) throw new Error("Γράψε τη διεύθυνση παράδοσης");
+  const lines = (input.lines ?? []).filter((l) => l.qty > 0);
+  if (!lines.length) throw new Error("Το καλάθι είναι άδειο");
+  const customer = await loadCustomer(db, input.customerId);
+  const round = await loadRoundContext(db, lines);
+  const resolved = resolveLines(lines, round.products);
+  const totals = computeTotals(
+    resolved.map(({ line, product, mods }) => ({ qty: line.qty, unitPriceCents: product.priceCents, status: "sent", vatRatePct: product.vatRate.ratePct, modifiers: mods })),
+    0,
+    [],
+  );
+  if (input.expectedTotalCents != null && Math.round(input.expectedTotalCents) !== totals.totalCents) {
+    throw new Error(`Άλλαξαν οι τιμές στο μενού: το σωστό σύνολο είναι ${(totals.totalCents / 100).toFixed(2).replace(".", ",")} €. Έλεγξε το καλάθι.`);
+  }
+  const notes = input.notes?.trim().slice(0, 200) || null;
+  const now = new Date();
+  try {
+    return await db.transaction(async (tx) => {
+      const existing = await tx.query.tableSessions.findFirst({ where: eq(schema.tableSessions.clientRef, clientRef) });
+      if (existing) return { sessionId: existing.id, totalCents: totals.totalCents, duplicate: true };
+      const shift = await lockOpenShiftTx(tx, input.cashSessionId);
+      const reg = await registerInfoTx(tx, shift.registerId);
+      assertRegisterSells(reg, resolved.map((r) => r.product));
+      const label = `${customer.name} · ${address}`.slice(0, 80);
+      const [session] = await tx
+        .insert(schema.tableSessions)
+        .values({
+          tableId: null,
+          orderType: "delivery",
+          source: "till",
+          label,
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          customerId: customer.id,
+          deliveryAddress: address,
+          clientRef,
+          status: "open",
+          openedBy: employee.id,
+          openedAt: now,
+        })
+        .returning({ id: schema.tableSessions.id });
+      await sendRoundTx(tx, {
+        sessionId: session.id,
+        roundNo: 1,
+        tableName: customer.name,
+        orderType: "delivery",
+        label,
+        areaBarStationId: reg.bar,
+        buzzerNo: null,
+        customerName: customer.name,
+        typeLabel: "DELIVERY",
+        employee,
+        resolved,
+        notes,
+        stations: round.stations,
+        now,
+      });
+      const station =
+        round.stations.find((st) => st.id === reg.receiptStationId && st.kind === "receipt") ?? round.stations.filter((st) => st.kind === "receipt").sort((a, b) => a.sort - b.sort)[0];
+      if (station) {
+        const venueName = (await getSettings(tx)).venueName;
+        await enqueueMany(tx, [
+          {
+            station,
+            kind: "bill",
+            doc: deliverySlip({
+              venueName,
+              orderNo: session.id,
+              time: now,
+              name: customer.name,
+              phone: customer.phone!,
+              address,
+              notes,
+              lines: resolved.map((r) => ({ qty: r.line.qty, name: r.product.name, modifiers: r.mods.map((m) => m.name), lineTotalCents: (r.product.priceCents + r.mods.reduce((n, m) => n + m.priceDeltaCents, 0)) * r.line.qty })),
+              totalCents: totals.totalCents,
+            }),
+          },
+        ]);
+      }
+      if (customer.address !== address) await tx.update(schema.customers).set({ address, updatedAt: now }).where(eq(schema.customers.id, customer.id));
+      await tx.insert(schema.auditLog).values({ employeeId: employee.id, action: "delivery_order", entity: "table_session", entityId: session.id, details: { customerId: customer.id, totalCents: totals.totalCents } });
+      return { sessionId: session.id, totalCents: totals.totalCents, duplicate: false };
+    });
+  } finally {
+    emit({ type: "print.changed" });
+    emit({ type: "kds.changed" });
+    emit({ type: "stock.changed" });
+  }
 }
 
 export type PayOrderInput = {
@@ -396,6 +566,12 @@ export async function payOrderAtTill(input: PayOrderInput, employee: TillEmploye
       slips += jobs.length;
     }
     const finalBuzzer = newBuzzer ? buzzerNo : s.buzzerNo;
+    // Κάρτα πελάτη (π.χ. delivery με τηλέφωνο): σφραγίδα με την πληρωμή.
+    let loyalty: LoyaltyResult | null = null;
+    if (s.customerId) {
+      const r = await recordPurchaseTx(tx, { customerId: s.customerId, sessionId: s.id, paidCents: totals.totalCents, employeeId: employee.id, now });
+      loyalty = { customerName: s.customerName ?? "", ...r, rewardRedeemed: false };
+    }
     return {
       slips,
       sale: {
@@ -406,6 +582,7 @@ export async function payOrderAtTill(input: PayOrderInput, employee: TillEmploye
         changeCents: plan.changeCents,
         payments: plan.payments.map((p) => ({ method: p.method, amountCents: p.amountCents })),
         duplicate: false,
+        loyalty,
       } satisfies SaleResult,
     };
   });
@@ -445,6 +622,8 @@ export type PendingOrder = {
   areaName: string | null;
   /** Κρατημένη: η κουζίνα/μπαρ τη βλέπει μόλις πληρωθεί εδώ. */
   held: boolean;
+  /** Delivery με τηλέφωνο: πού και σε ποιον (πληρώνεται κατά την παράδοση). */
+  delivery: { phone: string | null; address: string } | null;
   /** Κανένα ανοιχτό ταμείο δεν έχει αναλάβει τον χώρο της: φαίνεται σε όλα για να μη χαθεί. */
   unassigned: boolean;
 };
@@ -511,6 +690,7 @@ export async function listPendingForTill(registerId?: number): Promise<PendingOr
       dueCents: totals.dueCents,
       areaName: s.table?.area?.name ?? null,
       held: s.orders.some((o) => o.held),
+      delivery: s.orderType === "delivery" && s.deliveryAddress ? { phone: s.customerPhone, address: s.deliveryAddress } : null,
       unassigned: route?.unassigned ?? false,
     };
   });

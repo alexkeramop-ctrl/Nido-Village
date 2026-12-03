@@ -259,6 +259,10 @@ export const tableSessions = pgTable(
     buzzerNo: integer(),
     /** Κλειδί της συσκευής για μία πώληση: το ίδιο κλειδί δεν δημιουργεί δεύτερη πώληση (διπλό πάτημα / επανάληψη). */
     clientRef: text().unique(),
+    /** Ο πελάτης της κάρτας (loyalty), αν δηλώθηκε στο ταμείο. */
+    customerId: integer().references((): AnyPgColumn => customers.id),
+    /** Delivery: η διεύθυνση παράδοσης (το τηλέφωνο είναι στο customerPhone). */
+    deliveryAddress: text(),
   },
   (t) => [index("sessions_status_idx").on(t.status), index("sessions_table_idx").on(t.tableId)],
 );
@@ -614,6 +618,64 @@ export type PartyDetails = {
 };
 export type EventStatus = "inquiry" | "confirmed" | "cancelled" | "done";
 
+/* ------------------------------------------------------------------ */
+/* Πελάτες και κάρτα σφραγίδων (loyalty)                                */
+/* ------------------------------------------------------------------ */
+
+/** Ένα παιδί του πελάτη για υπενθύμιση γενεθλίων (μόνο μικρό όνομα και ημέρα/μήνας, χωρίς έτος). */
+export type CustomerKid = { name: string; birthday: string /* "MM-DD" */ };
+
+export const customers = pgTable(
+  "customers",
+  {
+    id: serial().primaryKey(),
+    name: text().notNull(),
+    /** Κινητό σε 10 ψηφία (χωρίς +30): με αυτό βρίσκεται ο πελάτης στο ταμείο. */
+    phone: text().unique(),
+    email: text(),
+    /** Διεύθυνση για delivery. */
+    address: text(),
+    notes: text(),
+    kids: jsonb().$type<CustomerKid[]>(),
+    /** Συναίνεση για ενημερώσεις/προσφορές (SMS, email): χωρίς αυτήν ΔΕΝ στέλνουμε marketing. */
+    marketingConsent: boolean().notNull().default(false),
+    consentAt: ts(),
+    /** Σφραγίδες που έχει τώρα (κάθε Ν = ένα δώρο). */
+    stamps: integer().notNull().default(0),
+    rewardsRedeemed: integer().notNull().default(0),
+    /** Ημέρες με αγορά. */
+    visits: integer().notNull().default(0),
+    totalCents: integer().notNull().default(0),
+    lastVisitAt: ts(),
+    /** Όνομα + τηλέφωνο χωρίς τόνους, για αναζήτηση. */
+    searchKey: text().notNull().default(""),
+    createdAt: ts().notNull().defaultNow(),
+    updatedAt: ts().notNull().defaultNow(),
+  },
+  (t) => [index("customers_search_idx").on(t.searchKey)],
+);
+
+/** Κάθε αλλαγή σφραγίδων: +1 επίσκεψη, −Ν δώρο, ± χειροκίνητη διόρθωση. Μία σφραγίδα «επίσκεψης» το πολύ ανά πώληση. */
+export const loyaltyStamps = pgTable(
+  "loyalty_stamps",
+  {
+    id: serial().primaryKey(),
+    customerId: integer()
+      .notNull()
+      .references(() => customers.id),
+    sessionId: integer().references(() => tableSessions.id),
+    delta: integer().notNull(),
+    reason: text().$type<"visit" | "reward" | "manual">().notNull(),
+    note: text(),
+    employeeId: integer().references(() => employees.id),
+    createdAt: ts().notNull().defaultNow(),
+  },
+  (t) => [
+    index("loyalty_customer_idx").on(t.customerId),
+    uniqueIndex("loyalty_session_reason_uq").on(t.sessionId, t.reason).where(sql`${t.sessionId} is not null`),
+  ],
+);
+
 export const events = pgTable(
   "events",
   {
@@ -711,6 +773,11 @@ export const tableSessionsRelations = relations(tableSessions, ({ one, many }) =
   orders: many(orders),
   items: many(orderItems),
   payments: many(payments),
+  customer: one(customers, { fields: [tableSessions.customerId], references: [customers.id] }),
+}));
+export const customersRelations = relations(customers, ({ many }) => ({ sessions: many(tableSessions), stampsLog: many(loyaltyStamps) }));
+export const loyaltyStampsRelations = relations(loyaltyStamps, ({ one }) => ({
+  customer: one(customers, { fields: [loyaltyStamps.customerId], references: [customers.id] }),
 }));
 export const ordersRelations = relations(orders, ({ one, many }) => ({
   session: one(tableSessions, { fields: [orders.sessionId], references: [tableSessions.id] }),

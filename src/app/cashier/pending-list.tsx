@@ -98,7 +98,8 @@ export function OrdersSheet({
                         <Money cents={o.dueCents} className="text-lg font-black shrink-0" />
                       </span>
                       <span className="mt-1.5 flex flex-wrap gap-1.5">
-                        {o.qr ? <Badge tone="brand">QR</Badge> : <Badge>Λογαριασμός</Badge>}
+                        {o.qr ? <Badge tone="brand">QR</Badge> : o.delivery ? <Badge tone="brand">🛵 Delivery</Badge> : <Badge>Λογαριασμός</Badge>}
+                        {o.delivery?.phone && <Badge>{o.delivery.phone}</Badge>}
                         {o.areaName && <Badge>{o.areaName}</Badge>}
                         {o.unassigned && <Badge tone="warn">Χωρίς ταμείο</Badge>}
                         {o.held && <Badge tone="warn">Στην κουζίνα μόλις πληρωθεί</Badge>}
@@ -191,7 +192,13 @@ function PayOrder({
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
       <div className="space-y-3 min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          {order.qr ? <Badge tone="brand">QR{order.code ? ` #${order.code}` : ""}</Badge> : <Badge>Λογαριασμός</Badge>}
+          {order.qr ? <Badge tone="brand">QR{order.code ? ` #${order.code}` : ""}</Badge> : order.delivery ? <Badge tone="brand">🛵 Delivery</Badge> : <Badge>Λογαριασμός</Badge>}
+          {order.delivery && (
+            <span className="w-full text-sm text-ink-2">
+              {order.delivery.address}
+              {order.delivery.phone ? ` · τηλ. ${order.delivery.phone}` : ""}
+            </span>
+          )}
           {order.customerName && <span className="font-semibold">{order.customerName}</span>}
           {order.areaName && <Badge>{order.areaName}</Badge>}
           {order.unassigned && <Badge tone="warn">Χωρίς ταμείο</Badge>}
