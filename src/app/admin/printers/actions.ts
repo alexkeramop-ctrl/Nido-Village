@@ -6,7 +6,7 @@ import { cancelPrintJob, checkStationHealth, printTestPage, retryPrintJob, upser
 import type { Codepage, PrintDriver, StationKind } from "@/db/schema";
 
 const KINDS: StationKind[] = ["kitchen", "bar", "receipt"];
-const DRIVERS: PrintDriver[] = ["console", "tcp"];
+const DRIVERS: PrintDriver[] = ["console", "tcp", "bridge"];
 const CODEPAGES: Codepage[] = ["cp737", "cp1253", "iso8859-7"];
 
 export async function saveStationAction(input: {
@@ -79,5 +79,19 @@ export async function cancelPrintJobAction(jobId: number) {
     await requireRole("manager", "admin");
     await cancelPrintJob(jobId);
     revalidatePath("/admin/printers");
+  });
+}
+
+/** Νέο κλειδί γέφυρας εκτύπωσης (μόνο διαχειριστής). Επιστρέφεται μία φορά. */
+export async function createBridgeKeyAction() {
+  return run(async () => {
+    const user = await requireRole("admin");
+    const { createBridgeKey } = await import("@/server/printing/bridge");
+    const key = await createBridgeKey();
+    const { audit } = await import("@/server/audit");
+    const { getDb } = await import("@/db");
+    await audit(await getDb(), user.id, "print_bridge.key", "settings", null, {});
+    revalidatePath("/admin/printers");
+    return key;
   });
 }

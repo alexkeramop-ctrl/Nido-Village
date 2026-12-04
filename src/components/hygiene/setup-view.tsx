@@ -3,8 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui";
 import { FormModal, Toggle, useActionRunner } from "@/components/admin/common";
-import { loadHygieneTemplateAction, saveHygieneTaskAction, saveHygieneUnitAction } from "@/app/pda/hygiene/actions";
-import { FREQUENCIES, TEMPLATE_TASKS, TEMPLATE_UNITS, UNIT_KINDS, limitsText, type Frequency, type UnitKind } from "@/lib/hygiene";
+import { loadHygieneTemplateAction, quickAddUnitAction, saveHygieneTaskAction, saveHygieneUnitAction } from "@/app/pda/hygiene/actions";
+import { FREQUENCIES, TEMPLATE_TASKS, TEMPLATE_UNITS, UNIT_BASE_NAME, UNIT_KINDS, limitsText, type Frequency, type UnitKind } from "@/lib/hygiene";
 import type { HygieneTask, HygieneUnit } from "@/server/services/hygiene";
 
 type UnitDraft = { id?: number; name: string; kind: UnitKind; minC: string; maxC: string; active: boolean; sort: number };
@@ -23,7 +23,8 @@ export function SetupView({ units, tasks }: { units: HygieneUnit[]; tasks: Hygie
       {toastElement}
       <div className="card p-3 flex flex-wrap items-center gap-3 text-sm">
         <div className="flex-1 min-w-60">
-          <strong>Έτοιμο πρότυπο:</strong> {TEMPLATE_UNITS.length} ψυγεία/καταψύκτες/βιτρίνες και πρόγραμμα καθαρισμού {TEMPLATE_TASKS.length} εργασιών για καφέ-κουζίνα με παιδότοπο. Ό,τι υπάρχει ήδη με το ίδιο όνομα δεν διπλασιάζεται. Μετά άλλαξε ονόματα και όρια ώστε να ταιριάζουν στον εξοπλισμό σου.
+          <strong>Προεγκατεστημένα:</strong> {TEMPLATE_UNITS.map((u) => u.name).join(", ")} και πρόγραμμα καθαρισμού {TEMPLATE_TASKS.length} εργασιών (μπαίνουν μόνα τους την πρώτη φορά). Το κουμπί ξαναβάζει
+          ό,τι λείπει, χωρίς διπλά. Πρόσθεσε εξοπλισμό με ένα πάτημα πιο κάτω και άλλαξε ονόματα (π.χ. «Ψυγείο 1» → «Ψυγείο μπαρ») όπου θέλεις.
         </div>
         <button
           type="button"
@@ -39,9 +40,23 @@ export function SetupView({ units, tasks }: { units: HygieneUnit[]; tasks: Hygie
       <section className="card overflow-hidden">
         <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-line">
           <h2 className="font-semibold">🌡️ Ψυγεία, καταψύκτες, βιτρίνες</h2>
-          <button type="button" className="btn-secondary btn-sm" onClick={() => setUnit({ name: "", kind: "fridge", minC: "", maxC: "5", active: true, sort: units.length })}>
-            + Νέο
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setUnit({ name: "", kind: "fridge", minC: "", maxC: "5", active: true, sort: units.length })}>
+            + Με όνομα…
           </button>
+        </div>
+        <div className="flex flex-wrap gap-1.5 px-3 pt-2" aria-label="Προσθήκη με ένα πάτημα">
+          {(["fridge", "freezer", "display", "icecream", "hot"] as UnitKind[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={pending}
+              onClick={() => run(() => quickAddUnitAction(k), { success: `Προστέθηκε ${UNIT_BASE_NAME[k].toLocaleLowerCase("el")}`, onSuccess: done })}
+              data-testid={`hyg-add-unit-${k}`}
+            >
+              {UNIT_KINDS[k].icon} + {UNIT_BASE_NAME[k]}
+            </button>
+          ))}
         </div>
         <ul className="divide-y divide-line">
           {units.map((u) => (

@@ -790,7 +790,14 @@ export async function tillSnapshot(registerId: number) {
   const qrOthers = registers
     .filter((r) => r.id !== registerId && r.openShift)
     .map((r) => ({ registerName: r.name, qrAreaIds: r.openShift!.qrAreaIds, qrTakeaway: r.openShift!.qrTakeaway }));
-  return { pending, ready, shift: shift ? toShiftDto(await shiftSummary(shift.id)) : null, unavailableIds: off.map((p) => p.id), qrOthers, catalogVersion: version, fiscal };
+  const { bridgeAlerts } = await import("@/server/printing/bridge");
+  const br = await bridgeAlerts();
+  // Γέφυρα εκτύπωσης που δεν απαντά (ή εκτυπώσεις που κόλλησαν): το ταμείο πρέπει να το ξέρει, αλλιώς χάνονται δελτία.
+  const printing = { stuck: br.used && (!br.online || br.waiting > 0), online: br.online, waiting: br.waiting };
+  // Υγιεινή: υπενθύμιση μέτρησης ψυγείων (ποτέ αυτόματη συμπλήρωση).
+  const { hygieneReminder } = await import("./hygiene");
+  const hygiene = await hygieneReminder();
+  return { pending, ready, shift: shift ? toShiftDto(await shiftSummary(shift.id)) : null, unavailableIds: off.map((p) => p.id), qrOthers, catalogVersion: version, fiscal, printing, hygiene };
 }
 
 export type TillSnapshot = Awaited<ReturnType<typeof tillSnapshot>>;

@@ -6,7 +6,7 @@
 //  6. Βομβητής: ΕΤΟΙΜΟ στην κουζίνα, οθόνη παραλαβών, «Παραδόθηκε» από κουζίνα και ταμείο
 //  7. QR μενού (μόνο μενού, χωρίς παραγγελία) · πώληση ταμείου με βομβητή 12 → κουζίνα → πίνακας παραλαβών → παράδοση
 //  8. Κλείσιμο ταμείου με έλλειμμα και έλεγχος των ποσών, αναφορά /admin/registers
-//  8β. Υγιεινή: πρότυπο, θερμοκρασίες με διορθωτική ενέργεια, καθαρισμός, παραλαβή, αρχείο με ακύρωση, φάκελος
+//  8β. Υγιεινή: προεγκατεστημένα ψυγεία, μέτρηση με ένα πάτημα και αναίρεση, διορθωτική ενέργεια, καθαρισμός, παραλαβή, αρχείο, φάκελος
 //  9. Όλες οι σελίδες της Διαχείρισης, QR, PIN προσωπικού, dashboard συνεταίρων
 // Σε κάθε σελίδα: pageerror, console error, HTTP ≥ 500 και μηνύματα σφάλματος του Next μετρούν ως αποτυχία.
 //
@@ -512,15 +512,17 @@ try {
     await shot(admin, "admin-registers");
   });
 
-  await step("Υγιεινή: πρότυπο (υπεύθυνος), θερμοκρασίες/καθαριότητα/παραλαβή (προσωπικό), αρχείο και φάκελος", async () => {
-    // Διαχείριση: χωρίς ρυθμίσεις, η «Σήμερα» στέλνει στις Ρυθμίσεις· φόρτωση προτύπου.
+  await step("Υγιεινή: προεγκατεστημένα ψυγεία, ένα πάτημα, αναίρεση, καθαριότητα/παραλαβή, αρχείο και φάκελος", async () => {
+    // Διαχείριση: τα ψυγεία και το πρόγραμμα είναι ήδη εκεί (προεγκατάσταση)· νέο ψυγείο με ένα πάτημα.
     await visit(admin, "/pda/hygiene");
-    await admin.getByRole("link", { name: "Ρύθμιση (με έτοιμο πρότυπο)" }).click();
+    await admin.getByTestId("hyg-unit").filter({ hasText: "Ψυγείο 1" }).waitFor();
+    check((await admin.getByTestId("hyg-unit").count()) === 3, "υγιεινή: δεν προεγκαταστάθηκαν 3 ψυγεία/καταψύκτες");
+    await admin.getByTestId("hyg-tab-setup").click();
     await admin.waitForURL(/t=setup/);
     await hydrated(admin);
-    await admin.getByTestId("hyg-template").click();
-    await expectToast(admin, "Φορτώθηκε το πρότυπο", "υγιεινή: πρότυπο");
-    await admin.getByText("Ψυγείο κουζίνας").first().waitFor();
+    await admin.getByTestId("hyg-add-unit-fridge").click();
+    await expectToast(admin, "Προστέθηκε ψυγείο", "υγιεινή: νέο ψυγείο");
+    await admin.getByText("Ψυγείο 3").first().waitFor();
     await shot(admin, "hygiene-setup");
 
     // Προσωπικό (κινητό): σύνδεσμος «Υγιεινή» στο μενού, χωρίς καρτέλα Ρυθμίσεις.
@@ -531,18 +533,29 @@ try {
     check((await waiter.getByTestId("hyg-tab-setup").count()) === 0, "υγιεινή: ο σερβιτόρος βλέπει τις Ρυθμίσεις");
     await waiter.getByTestId("hyg-by").fill("Μαρία");
     const unit = (name) => waiter.getByTestId("hyg-unit").filter({ hasText: name });
-    // Ψυγείο εντός ορίων
-    await unit("Ψυγείο κουζίνας").getByTestId("hyg-temp-input").fill("3,5");
-    await unit("Ψυγείο κουζίνας").getByTestId("hyg-temp-save").click();
-    await expectToast(waiter, "Ψυγείο κουζίνας: 3,5°C ✓", "υγιεινή: ψυγείο");
-    // Καταψύκτης: το πρόσημο είναι ήδη «−»· −15 είναι εκτός ορίων → υποχρεωτική διορθωτική ενέργεια
-    const fz = unit("Καταψύκτης κουζίνας");
-    await fz.getByTestId("hyg-temp-input").fill("15");
+    // Ψυγείο: ένα πάτημα στο 4° → καταγραφή· αναίρεση λάθους· ξανά 4°
+    const quick = (u, label) => u.getByTestId("hyg-quick").filter({ hasText: new RegExp(`^${label}$`) });
+    const f1 = unit("Ψυγείο 1");
+    await quick(f1, "4°").click();
+    await expectToast(waiter, "Ψυγείο 1: 4°C ✓", "υγιεινή: ψυγείο με ένα πάτημα");
+    await f1.getByTestId("hyg-undo").click();
+    await expectToast(waiter, "Η μέτρηση αναιρέθηκε", "υγιεινή: αναίρεση");
+    await quick(f1, "4°").click();
+    await expectToast(waiter, "Ψυγείο 1: 4°C ✓", "υγιεινή: ψυγείο ξανά");
+    // Ψυγείο 2: τιμή με το χέρι (3,5)
+    const f2 = unit("Ψυγείο 2");
+    await f2.getByRole("button", { name: "Άλλη…" }).click();
+    await f2.getByTestId("hyg-temp-input").fill("3,5");
+    await f2.getByTestId("hyg-temp-save").click();
+    await expectToast(waiter, "Ψυγείο 2: 3,5°C ✓", "υγιεινή: ψυγείο με το χέρι");
+    // Καταψύκτης: −14° (εκτός ορίων) → υποχρεωτική διορθωτική ενέργεια
+    const fz = unit("Καταψύκτης 1");
+    await fz.getByTestId("hyg-quick").filter({ hasText: /14°$/ }).click();
     await fz.getByTestId("hyg-corrective").waitFor();
     check(await fz.getByTestId("hyg-temp-save").isDisabled(), "υγιεινή: εκτός ορίων χωρίς διορθωτική ενέργεια επιτρέπει αποθήκευση");
     await fz.getByRole("button", { name: "Μεταφορά τροφίμων σε άλλο ψυγείο" }).click();
     await fz.getByTestId("hyg-temp-save").click();
-    await expectToast(waiter, "Καταψύκτης κουζίνας: -15°C εκτός ορίων", "υγιεινή: καταψύκτης");
+    await expectToast(waiter, "Καταψύκτης 1: -14°C εκτός ορίων", "υγιεινή: καταψύκτης");
     await waiter.getByText("ψυγείο είναι εκτός ορίων").first().waitFor();
     // Καθαρισμός και παραλαβή
     await waiter.getByTestId("hyg-task").first().getByTestId("hyg-task-done").click();
@@ -563,12 +576,13 @@ try {
     // Διαχείριση: αρχείο (με υπογραφή και διορθωτική ενέργεια), ακύρωση λάθους, φάκελος
     await visit(admin, "/pda/hygiene?t=log");
     const rows = admin.getByTestId("hyg-log-row");
-    await waitText(rows.filter({ hasText: "Καταψύκτης κουζίνας" }), ["Μεταφορά τροφίμων σε άλλο ψυγείο", "Μαρία"], "υγιεινή: το αρχείο δεν δείχνει διορθωτική ενέργεια/υπογραφή");
-    await rows.filter({ hasText: "Ψυγείο κουζίνας" }).getByRole("button", { name: "Ακύρωση" }).click();
+    await waitText(rows.filter({ hasText: "Καταψύκτης 1" }), ["Μεταφορά τροφίμων σε άλλο ψυγείο", "Μαρία"], "υγιεινή: το αρχείο δεν δείχνει διορθωτική ενέργεια/υπογραφή");
+    await waitText(rows.filter({ hasText: "Ψυγείο 1" }), "Ακυρώθηκε: Αναίρεση από τον ίδιο", "υγιεινή: η αναίρεση δεν φαίνεται στο αρχείο");
+    await rows.filter({ hasText: "Ψυγείο 2" }).getByRole("button", { name: "Ακύρωση" }).click();
     await modal(admin).getByPlaceholder(/Αιτιολογία/).fill("Δοκιμή ακύρωσης");
     await modal(admin).getByRole("button", { name: "Ακύρωση καταγραφής" }).click();
     await expectToast(admin, "Η καταγραφή ακυρώθηκε", "υγιεινή: ακύρωση");
-    await waitText(rows.filter({ hasText: "Ψυγείο κουζίνας" }), "Ακυρώθηκε: Δοκιμή ακύρωσης", "υγιεινή: η ακύρωση δεν φαίνεται στο αρχείο");
+    await waitText(rows.filter({ hasText: "Ψυγείο 2" }), "Ακυρώθηκε: Δοκιμή ακύρωσης", "υγιεινή: η ακύρωση δεν φαίνεται στο αρχείο");
     await shot(admin, "hygiene-log");
     await visit(admin, "/pda/hygiene?t=docs");
     await admin.getByTestId("hyg-doc-add-health").click();

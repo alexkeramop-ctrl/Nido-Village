@@ -33,7 +33,7 @@ export async function upsertStation(input: {
     name: input.name.trim(),
     kind: input.kind,
     driver: input.driver,
-    host: input.driver === "tcp" ? (input.host ?? "").trim() || null : null,
+    host: input.driver === "tcp" || input.driver === "bridge" ? (input.host ?? "").trim() || null : null,
     port: input.port ?? 9100,
     codepage: input.codepage ?? "cp737",
     columns: Math.min(64, Math.max(24, input.columns ?? 42)),
@@ -43,7 +43,8 @@ export async function upsertStation(input: {
     sort: input.sort ?? 0,
   };
   if (!values.name) throw new Error("Απαιτείται όνομα σταθμού");
-  if (values.driver === "tcp" && !values.host) throw new Error("Απαιτείται διεύθυνση IP για εκτυπωτή δικτύου");
+  if ((values.driver === "tcp" || values.driver === "bridge") && !values.host) throw new Error("Απαιτείται διεύθυνση IP για εκτυπωτή δικτύου");
+  if (values.host && !/^[a-zA-Z0-9.-]{1,253}$/.test(values.host)) throw new Error("Μη έγκυρη διεύθυνση εκτυπωτή (π.χ. 192.168.1.50)");
   const [row] = input.id
     ? await db.update(schema.printStations).set(values).where(eq(schema.printStations.id, input.id)).returning()
     : await db.insert(schema.printStations).values(values).returning();

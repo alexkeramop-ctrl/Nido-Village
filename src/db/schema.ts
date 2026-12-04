@@ -110,7 +110,8 @@ export const tables = pgTable(
 /* Εκτυπωτές / σταθμοί                                                  */
 /* ------------------------------------------------------------------ */
 
-export type PrintDriver = "console" | "tcp";
+/** console = μόνο προεπισκόπηση · tcp = απευθείας από τον server (box στο LAN) · bridge = μέσω της γέφυρας εκτύπωσης στο μαγαζί (online). */
+export type PrintDriver = "console" | "tcp" | "bridge";
 export type StationKind = "kitchen" | "bar" | "receipt";
 export type Codepage = "cp737" | "cp1253" | "iso8859-7";
 

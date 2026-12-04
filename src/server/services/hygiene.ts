@@ -14,6 +14,10 @@ import {
   OIL_ACTIONS,
   OIL_MAX_C,
   READINGS_PER_DAY,
+  SLOTS,
+  UNIT_BASE_NAME,
+  athensHour,
+  slotOfHour,
   TEMPLATE_TASKS,
   TEMPLATE_UNITS,
   UNIT_KINDS,
@@ -122,7 +126,7 @@ export async function upsertTask(input: TaskInput, by: number): Promise<number> 
 }
 
 /** Φορτώνει τα πρότυπα (ψυγεία + πρόγραμμα καθαρισμού). Ό,τι υπάρχει ήδη με το ίδιο όνομα δεν ξαναμπαίνει. */
-export async function loadTemplate(by: number): Promise<{ units: number; tasks: number }> {
+export async function loadTemplate(by: number | null): Promise<{ units: number; tasks: number }> {
   const db = await getDb();
   const [units, tasks] = await Promise.all([listUnits(true), listTasks(true)]);
   const haveU = new Set(units.map((u) => u.name.toLocaleLowerCase("el")));
@@ -136,6 +140,36 @@ export async function loadTemplate(by: number): Promise<{ units: number; tasks: 
   if (newT.length) await db.insert(schema.hygieneTasks).values(newT);
   await audit(db, by, "hygiene.template", "hygiene", null, { units: newU.length, tasks: newT.length });
   return { units: newU.length, tasks: newT.length };
+}
+
+/**
+ * Προεγκατάσταση: την ΠΡΩΤΗ φορά (καμία ρύθμιση υγιεινής) μπαίνουν μόνα τους τα ψυγεία και το πρόγραμμα καθαρισμού.
+ * Μία φορά για πάντα (σημάδι στις ρυθμίσεις), ώστε να μην ξαναμπούν αν ο υπεύθυνος τα απενεργοποιήσει.
+ */
+export async function ensureHygieneInstalled(): Promise<void> {
+  const db = await getDb();
+  const KEY = "hygiene_installed";
+  if (await db.query.settings.findFirst({ where: eq(schema.settings.key, KEY), columns: { key: true } })) return;
+  const won = await db
+    .insert(schema.settings)
+    .values({ key: KEY, value: { at: new Date().toISOString() } })
+    .onConflictDoNothing()
+    .returning({ key: schema.settings.key });
+  if (!won.length) return; // άλλη συσκευή το έκανε ταυτόχρονα
+  const [u, t] = await Promise.all([db.select({ n: sql<number>`count(*)::int` }).from(schema.hygieneUnits), db.select({ n: sql<number>`count(*)::int` }).from(schema.hygieneTasks)]);
+  if (!u[0].n && !t[0].n) await loadTemplate(null);
+}
+
+/** Νέο ψυγείο/καταψύκτη/βιτρίνα με ένα πάτημα: «Ψυγείο 3» με τα όρια του είδους. */
+export async function quickAddUnit(kind: UnitKind, by: number): Promise<number> {
+  if (!(kind in UNIT_KINDS)) throw new Error("Μη έγκυρο είδος εξοπλισμού");
+  const units = await listUnits(true);
+  const base = UNIT_BASE_NAME[kind];
+  const taken = new Set(units.map((u) => u.name.toLocaleLowerCase("el")));
+  let n = 1;
+  while (taken.has(`${base} ${n}`.toLocaleLowerCase("el"))) n++;
+  const k = UNIT_KINDS[kind];
+  return upsertUnit({ name: `${base} ${n}`, kind, minC: k.minC, maxC: k.maxC, sort: units.length }, by);
 }
 
 /* -------------------------------- Καταγραφές -------------------------------- */
@@ -242,6 +276,15 @@ export async function recordLog(input: LogInput, employeeId: number): Promise<Re
     .values({ kind: input.kind, unitId, taskId, valueC: valueC == null ? null : String(valueC), ok, details: Object.keys(details).length ? details : null, note, employeeId })
     .returning({ id: schema.hygieneLogs.id });
   return { id: row.id, ok, message };
+}
+
+/** «Αναίρεση» λάθος πατήματος: μόνο η δική του καταγραφή και μόνο στα πρώτα 2 λεπτά (μένει ορατή ως ακυρωμένη). */
+export async function undoOwnLog(id: number, employeeId: number, now = Date.now()): Promise<void> {
+  const db = await getDb();
+  const row = await db.query.hygieneLogs.findFirst({ where: eq(schema.hygieneLogs.id, id) });
+  if (!row || row.voidedAt) throw new Error("Η καταγραφή δεν βρέθηκε ή έχει ήδη ακυρωθεί");
+  if (row.employeeId !== employeeId || now - row.createdAt.getTime() > 120_000) throw new Error("Η αναίρεση γίνεται μόνο στα πρώτα 2 λεπτά. Ζήτα από τον υπεύθυνο να την ακυρώσει.");
+  await voidLog(id, "Αναίρεση από τον ίδιο (λάθος πάτημα)", employeeId);
 }
 
 /** Ακύρωση λανθασμένης καταγραφής (μένει ορατή με διαγράμμιση και αιτιολογία). */
@@ -378,15 +421,39 @@ export function missingDocKinds(docs: HygieneDoc[]): DocKind[] {
 export type TodayBoard = {
   today: string;
   readingsPerDay: number;
-  units: (HygieneUnit & { readings: { id: number; at: string; valueC: number; ok: boolean; note: string | null; by: string }[]; alert: "missing" | "out" | "few" | null })[];
+  /** Ώρα Αθήνας τη στιγμή του υπολογισμού (για τις υπενθυμίσεις πρωί/απόγευμα). */
+  hour: number;
+  units: (HygieneUnit & {
+    readings: Reading[];
+    /** Η πρώτη μέτρηση κάθε βάρδιας (πρωί ως τις 14:00, απόγευμα μετά). */
+    slots: { morning: Reading | null; evening: Reading | null };
+    /** out = εκτός ορίων · late = η πρωινή δεν έγινε ως τις 12:00 · due = ώρα για μέτρηση */
+    alert: "out" | "late" | "due" | null;
+  })[];
   tasks: (HygieneTask & { due: boolean; lastAt: string | null })[];
   other: LogRow[];
   docAlerts: HygieneDoc[];
   missingDocs: DocKind[];
 };
 
-export async function todayBoard(today = todayAthens()): Promise<TodayBoard> {
+type Reading = { id: number; at: string; valueC: number; ok: boolean; note: string | null; by: string; employeeId: number };
+
+/** Τι χρωστάμε σε ένα ψυγείο αυτή την ώρα (καμία συμπλήρωση: μόνο υπενθύμιση). */
+export function unitAlert(readings: Pick<Reading, "at" | "ok">[], hour: number): "out" | "late" | "due" | null {
+  const last = readings.at(-1);
+  if (last && !last.ok) return "out";
+  const has = (slot: "morning" | "evening") => readings.some((r) => slotOfHour(athensHour(new Date(r.at))) === slot);
+  if (!has("morning") && hour >= SLOTS.morningDeadline) return "late";
+  if (!has("morning") && hour >= SLOTS.morningRemindFrom) return "due";
+  if (!has("evening") && hour >= SLOTS.eveningRemindFrom) return "due";
+  return null;
+}
+
+export async function todayBoard(today = todayAthens(), now = new Date()): Promise<TodayBoard> {
+  await ensureHygieneInstalled();
   const db = await getDb();
+  // Παλιότερη ημέρα (αρχείο/tests): όλες οι βάρδιες έχουν περάσει.
+  const hour = today === todayAthens(now) ? athensHour(now) : 23;
   const start = athensDayStart(today);
   const end = athensDayStart(addDays(today, 1));
   const earliest = [periodStart("weekly", today), periodStart("monthly", today)].sort()[0];
@@ -411,14 +478,14 @@ export async function todayBoard(today = todayAthens()): Promise<TodayBoard> {
   const other = otherIds.size ? (await listLogs({ from: today, to: today })).filter((r) => otherIds.has(r.id)) : [];
   return {
     today,
+    hour,
     readingsPerDay: READINGS_PER_DAY,
     units: units.map((u) => {
-      const readings = todays
+      const readings: Reading[] = todays
         .filter((r) => r.kind === "temp" && r.unitId === u.id)
-        .map((r) => ({ id: r.id, at: r.createdAt.toISOString(), valueC: Number(r.valueC), ok: r.ok, note: r.note, by: byName(r) }));
-      const last = readings.at(-1);
-      const alert = !last ? "missing" : !last.ok ? "out" : readings.length < READINGS_PER_DAY ? "few" : null;
-      return { ...u, readings, alert };
+        .map((r) => ({ id: r.id, at: r.createdAt.toISOString(), valueC: Number(r.valueC), ok: r.ok, note: r.note, by: byName(r), employeeId: r.employeeId }));
+      const first = (slot: "morning" | "evening") => readings.find((r) => slotOfHour(athensHour(new Date(r.at))) === slot) ?? null;
+      return { ...u, readings, slots: { morning: first("morning"), evening: first("evening") }, alert: unitAlert(readings, hour) };
     }),
     tasks: tasks.map((t) => {
       const last = lastByTask.get(t.id) ?? null;
@@ -434,9 +501,37 @@ export async function todayBoard(today = todayAthens()): Promise<TodayBoard> {
 export async function hygieneAlerts(today = todayAthens()) {
   const b = await todayBoard(today);
   return {
-    missing: b.units.filter((u) => u.alert === "missing").length,
+    missing: b.units.filter((u) => u.alert === "late" || u.alert === "due").length,
     out: b.units.filter((u) => u.alert === "out").length,
     tasksDue: b.tasks.filter((t) => t.due && t.frequency === "daily").length,
     docs: b.docAlerts.length + b.missingDocs.length,
   };
+}
+
+/** Υπενθύμιση για το ταμείο: πόσα ψυγεία θέλουν μέτρηση ΤΩΡΑ (ή είναι εκτός ορίων). Ελαφριά: 2 ερωτήματα. */
+export async function hygieneReminder(now = new Date()): Promise<{ due: number; late: boolean; out: number }> {
+  const db = await getDb();
+  const today = todayAthens(now);
+  const hour = athensHour(now);
+  const [units, logs] = await Promise.all([
+    db.select({ id: schema.hygieneUnits.id }).from(schema.hygieneUnits).where(eq(schema.hygieneUnits.active, true)),
+    db
+      .select({ unitId: schema.hygieneLogs.unitId, at: schema.hygieneLogs.createdAt, ok: schema.hygieneLogs.ok })
+      .from(schema.hygieneLogs)
+      .where(and(eq(schema.hygieneLogs.kind, "temp"), isNull(schema.hygieneLogs.voidedAt), gte(schema.hygieneLogs.createdAt, athensDayStart(today))))
+      .orderBy(asc(schema.hygieneLogs.createdAt)),
+  ]);
+  let due = 0;
+  let out = 0;
+  let late = false;
+  for (const u of units) {
+    const a = unitAlert(
+      logs.filter((l) => l.unitId === u.id).map((l) => ({ at: l.at.toISOString(), ok: l.ok })),
+      hour,
+    );
+    if (a === "out") out++;
+    if (a === "late" || a === "due") due++;
+    if (a === "late") late = true;
+  }
+  return { due, late, out };
 }

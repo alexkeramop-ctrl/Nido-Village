@@ -2,7 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { run } from "@/server/action";
 import { requireRole } from "@/server/auth";
-import { loadTemplate, recordLog, upsertDoc, upsertTask, upsertUnit, voidLog, type DocInput, type LogInput, type TaskInput, type UnitInput } from "@/server/services/hygiene";
+import { loadTemplate, quickAddUnit, recordLog, undoOwnLog, upsertDoc, upsertTask, upsertUnit, voidLog, type DocInput, type LogInput, type TaskInput, type UnitInput } from "@/server/services/hygiene";
+import type { UnitKind } from "@/lib/hygiene";
 
 function refresh() {
   revalidatePath("/pda/hygiene");
@@ -57,6 +58,25 @@ export async function saveHygieneDocAction(input: DocInput) {
   return run(async () => {
     const user = await requireRole("manager");
     const id = await upsertDoc({ ...input, id: Number.isInteger(input?.id) ? input.id : undefined }, user.id);
+    refresh();
+    return id;
+  });
+}
+
+/** Αναίρεση λάθος πατήματος (μόνο ο ίδιος, στα πρώτα 2 λεπτά). */
+export async function undoHygieneAction(id: number) {
+  return run(async () => {
+    const user = await requireRole("kitchen", "waiter", "cashier", "manager");
+    await undoOwnLog(Number(id), user.id);
+    refresh();
+  });
+}
+
+/** Νέο ψυγείο/καταψύκτης/βιτρίνα με ένα πάτημα («Ψυγείο 3»). */
+export async function quickAddUnitAction(kind: UnitKind) {
+  return run(async () => {
+    const user = await requireRole("manager");
+    const id = await quickAddUnit(kind, user.id);
     refresh();
     return id;
   });

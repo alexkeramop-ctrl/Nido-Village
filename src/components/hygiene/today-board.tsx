@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Modal, useToast } from "@/components/ui";
-import { recordHygieneAction } from "@/app/pda/hygiene/actions";
+import { recordHygieneAction, undoHygieneAction } from "@/app/pda/hygiene/actions";
 import {
   COOK_STAGES,
   CORRECTIVE_ACTIONS,
@@ -11,6 +11,9 @@ import {
   LOG_KINDS,
   OIL_ACTIONS,
   OIL_MAX_C,
+  QUICK_VALUES,
+  SLOTS,
+  SLOT_LABEL,
   UNIT_KINDS,
   limitsText,
   parseTemp,
@@ -64,24 +67,65 @@ function Corrective({ value, onChange }: { value: string; onChange: (v: string) 
   );
 }
 
-function UnitCard({ unit, readingsPerDay, signedBy, onSaved }: { unit: Board["units"][number]; readingsPerDay: number; signedBy: string; onSaved: (msg: string, ok: boolean) => void }) {
+function UnitCard({ unit, hour, signedBy, onSaved }: { unit: Board["units"][number]; hour: number; signedBy: string; onSaved: (msg: string, ok: boolean) => void }) {
   const meta = UNIT_KINDS[unit.kind];
   const [neg, setNeg] = useState(unit.maxC != null && unit.maxC < 0);
   const [raw, setRaw] = useState("");
+  const [typing, setTyping] = useState(false);
+  /** Τιμή εκτός ορίων που περιμένει διορθωτική ενέργεια (από γρήγορο κουμπί ή πληκτρολόγηση). */
+  const [held, setHeld] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  const [undo, setUndo] = useState<number | null>(null);
   const [pending, start] = useTransition();
-  const value = parseTemp(raw.trim() ? `${neg ? "-" : ""}${raw.trim().replace(/^[-−]/, "")}` : null);
+  const typed = parseTemp(raw.trim() ? `${neg ? "-" : ""}${raw.trim().replace(/^[-−]/, "")}` : null);
+  const value = held ?? typed;
   const out = value != null && !withinLimits(value, unit.minC, unit.maxC);
-  const save = () =>
+  const record = (v: number, withNote: string | null) =>
     start(async () => {
-      if (value == null) return;
-      const r = await recordHygieneAction({ kind: "temp", unitId: unit.id, valueC: value, note: out ? note : null, signedBy });
+      const r = await recordHygieneAction({ kind: "temp", unitId: unit.id, valueC: v, note: withNote, signedBy });
       if (!r.ok) return onSaved(r.error, false);
       setRaw("");
       setNote("");
+      setHeld(null);
+      setTyping(false);
+      setUndo(r.data.id);
+      setTimeout(() => setUndo((u) => (u === r.data.id ? null : u)), 110_000);
       onSaved(r.data.message, r.data.ok);
     });
-  const tone = unit.alert === "out" ? "border-danger bg-danger-soft/40" : unit.alert === "missing" ? "border-warn/60" : "border-line";
+  /** Ένα πάτημα: εντός ορίων καταγράφεται αμέσως· εκτός ορίων ζητά τι έγινε. */
+  const tap = (v: number) => {
+    if (withinLimits(v, unit.minC, unit.maxC)) record(v, null);
+    else {
+      setHeld(v);
+      setNote("");
+    }
+  };
+  const undoLast = () =>
+    start(async () => {
+      if (!undo) return;
+      const r = await undoHygieneAction(undo);
+      setUndo(null);
+      onSaved(r.ok ? "Η μέτρηση αναιρέθηκε" : r.error, r.ok);
+    });
+  const slot = (key: "morning" | "evening") => {
+    const r = unit.slots[key];
+    const missedMorning = key === "morning" && !r && hour >= SLOTS.morningDeadline;
+    return (
+      <div className={`rounded-lg px-2 py-1 text-xs ${r ? (r.ok ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger") : missedMorning ? "bg-danger-soft text-danger" : "bg-surface-3 text-ink-3"}`} data-testid={`hyg-slot-${key}`}>
+        <span className="font-semibold">{SLOT_LABEL[key]}:</span>{" "}
+        {r ? (
+          <span className="num" title={`${r.by}${r.note ? ` · ${r.note}` : ""}`}>
+            {deg(r.valueC)} · {hhmm(r.at)}
+          </span>
+        ) : missedMorning ? (
+          "δεν μετρήθηκε ως τις 12:00 · μέτρησε τώρα"
+        ) : (
+          "—"
+        )}
+      </div>
+    );
+  };
+  const tone = unit.alert === "out" || unit.alert === "late" ? "border-danger bg-danger-soft/40" : unit.alert === "due" ? "border-warn/60" : "border-line";
   return (
     <div className={`card border ${tone} p-3 space-y-2`} data-testid="hyg-unit">
       <div className="flex items-start gap-2">
@@ -92,44 +136,79 @@ function UnitCard({ unit, readingsPerDay, signedBy, onSaved }: { unit: Board["un
           <div className="font-semibold truncate">{unit.name}</div>
           <div className="text-xs text-ink-3">Όριο {limitsText(unit.minC, unit.maxC)}</div>
         </div>
-        <span className={`num text-xs font-semibold ${unit.readings.length >= readingsPerDay ? "text-ok" : "text-warn"}`} title="Μετρήσεις σήμερα">
-          {unit.readings.length}/{readingsPerDay}
-        </span>
+        {undo && (
+          <button type="button" className="btn-ghost btn-sm text-xs" onClick={undoLast} disabled={pending} data-testid="hyg-undo">
+            ↶ Αναίρεση
+          </button>
+        )}
       </div>
-      {unit.readings.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {unit.readings.map((r) => (
-            <span key={r.id} className={`chip num ${r.ok ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`} title={`${r.by}${r.note ? ` · ${r.note}` : ""}`}>
-              {hhmm(r.at)} · {deg(r.valueC)}
-            </span>
-          ))}
+      <div className="grid grid-cols-2 gap-1.5">
+        {slot("morning")}
+        {slot("evening")}
+      </div>
+      {unit.alert === "out" && <div className="text-xs font-semibold text-danger">Η τελευταία μέτρηση ήταν εκτός ορίων: ξαναμέτρησε.</div>}
+      {held == null && QUICK_VALUES[unit.kind].length > 0 && (
+        <div className="space-y-1">
+          <div className="text-xs text-ink-3">Πάτα ό,τι δείχνει το θερμόμετρο:</div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Θερμοκρασία ${unit.name}`}>
+            {QUICK_VALUES[unit.kind].map((v) => (
+              <button
+                key={v}
+                type="button"
+                disabled={pending}
+                onClick={() => tap(v)}
+                className={`btn-sm num min-w-12 font-bold border rounded-xl ${withinLimits(v, unit.minC, unit.maxC) ? "bg-white border-line text-ink hover:bg-ok-soft" : "bg-white border-danger/40 text-danger hover:bg-danger-soft"}`}
+                data-testid="hyg-quick"
+              >
+                {deg(v)}
+              </button>
+            ))}
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setTyping(!typing)} disabled={pending}>
+              Άλλη…
+            </button>
+          </div>
         </div>
       )}
-      {unit.alert === "out" && <div className="text-xs font-semibold text-danger">Η τελευταία μέτρηση ήταν εκτός ορίων: ξαναμέτρησε.</div>}
-      <div className="flex gap-1.5">
-        <button type="button" className="btn-secondary btn-sm w-10 num text-base" onClick={() => setNeg(!neg)} aria-label={neg ? "Αρνητική θερμοκρασία (πάτα για θετική)" : "Θετική θερμοκρασία (πάτα για αρνητική)"} title="Πρόσημο">
-          {neg ? "−" : "+"}
-        </button>
-        <input
-          className="input num flex-1 min-w-0"
-          inputMode="decimal"
-          placeholder="°C"
-          value={raw}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (/^\s*[-−]/.test(v)) setNeg(true);
-            setRaw(v.replace(/^\s*[-−]/, ""));
-          }}
-          onKeyDown={(e) => e.key === "Enter" && !out && value != null && save()}
-          aria-label={`Θερμοκρασία ${unit.name}`}
-          data-testid="hyg-temp-input"
-        />
-        <button type="button" className="btn-primary btn-sm" disabled={pending || value == null || (out && note.trim().length < 3)} onClick={save} data-testid="hyg-temp-save">
-          {pending ? "…" : "Καταγραφή"}
-        </button>
-      </div>
-      {raw.trim() && value == null && <div className="text-xs text-danger">Γράψε αριθμό, π.χ. 4 ή 3,5</div>}
-      {out && <Corrective value={note} onChange={setNote} />}
+      {(typing || QUICK_VALUES[unit.kind].length === 0) && held == null && (
+        <div className="flex gap-1.5">
+          <button type="button" className="btn-secondary btn-sm w-10 num text-base" onClick={() => setNeg(!neg)} aria-label={neg ? "Αρνητική θερμοκρασία (πάτα για θετική)" : "Θετική θερμοκρασία (πάτα για αρνητική)"} title="Πρόσημο">
+            {neg ? "−" : "+"}
+          </button>
+          <input
+            className="input num flex-1 min-w-0"
+            inputMode="decimal"
+            placeholder="°C"
+            value={raw}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (/^\s*[-−]/.test(v)) setNeg(true);
+              setRaw(v.replace(/^\s*[-−]/, ""));
+            }}
+            onKeyDown={(e) => e.key === "Enter" && !out && typed != null && record(typed, null)}
+            aria-label={`Θερμοκρασία ${unit.name}`}
+            data-testid="hyg-temp-input"
+          />
+          <button type="button" className="btn-primary btn-sm" disabled={pending || typed == null || (out && note.trim().length < 3)} onClick={() => typed != null && record(typed, out ? note : null)} data-testid="hyg-temp-save">
+            {pending ? "…" : "Καταγραφή"}
+          </button>
+        </div>
+      )}
+      {raw.trim() && typed == null && <div className="text-xs text-danger">Γράψε αριθμό, π.χ. 4 ή 3,5</div>}
+      {out && (
+        <>
+          <Corrective value={note} onChange={setNote} />
+          {held != null && (
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn-ghost btn-sm" onClick={() => setHeld(null)} disabled={pending}>
+                Πίσω
+              </button>
+              <button type="button" className="btn-primary btn-sm" disabled={pending || note.trim().length < 3} onClick={() => record(held, note)} data-testid="hyg-temp-save">
+                {pending ? "…" : `Καταγραφή ${deg(held)}`}
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -300,7 +379,8 @@ export function TodayBoard({ board, base, canManage }: { board: Board; base: str
     toast(msg, ok ? "ok" : "danger");
     router.refresh();
   };
-  const missing = board.units.filter((u) => u.alert === "missing").length;
+  const late = board.units.filter((u) => u.alert === "late").length;
+  const missing = board.units.filter((u) => u.alert === "due").length;
   const out = board.units.filter((u) => u.alert === "out").length;
   const empty = board.units.length === 0 && board.tasks.length === 0;
   return (
@@ -314,10 +394,15 @@ export function TodayBoard({ board, base, canManage }: { board: Board; base: str
         <span className="text-xs text-ink-3 basis-full">Ο κωδικός ταμείου είναι κοινός: γράψε το όνομά σου για να φαίνεται στο αρχείο ποιος μέτρησε.</span>
       </div>
 
-      {(missing > 0 || out > 0 || board.docAlerts.length > 0 || board.missingDocs.length > 0) && (
+      {(missing > 0 || late > 0 || out > 0 || board.docAlerts.length > 0 || board.missingDocs.length > 0) && (
         <div className="space-y-1.5" role="status">
           {out > 0 && <div className="rounded-xl bg-danger-soft text-danger px-3 py-2 text-sm font-semibold">🔴 {out === 1 ? "1 ψυγείο είναι" : `${out} ψυγεία είναι`} εκτός ορίων: ξαναμέτρησε μετά τη διορθωτική ενέργεια.</div>}
-          {missing > 0 && <div className="rounded-xl bg-warn-soft text-warn px-3 py-2 text-sm font-medium">🌡️ {missing === 1 ? "1 ψυγείο δεν έχει" : `${missing} ψυγεία δεν έχουν`} μέτρηση σήμερα.</div>}
+          {late > 0 && (
+            <div className="rounded-xl bg-danger-soft text-danger px-3 py-2 text-sm font-semibold">
+              🌡️ {late === 1 ? "1 ψυγείο δεν μετρήθηκε" : `${late} ψυγεία δεν μετρήθηκαν`} το πρωί ως τις 12:00. Μέτρησε τώρα: γράφεται με τη σημερινή ώρα (η καθυστέρηση φαίνεται στο αρχείο).
+            </div>
+          )}
+          {missing > 0 && <div className="rounded-xl bg-warn-soft text-warn px-3 py-2 text-sm font-medium">🌡️ Ώρα για μέτρηση: {missing === 1 ? "1 ψυγείο" : `${missing} ψυγεία`}.</div>}
           {(board.docAlerts.length > 0 || board.missingDocs.length > 0) && (
             <Link href={`${base}?t=docs`} className="block rounded-xl bg-warn-soft text-warn px-3 py-2 text-sm font-medium underline-offset-2 hover:underline">
               📁 Φάκελος υγειονομικού:{" "}
@@ -348,10 +433,10 @@ export function TodayBoard({ board, base, canManage }: { board: Board; base: str
       ) : (
         <>
           <section className="space-y-2">
-            <h2 className="font-semibold">🌡️ Θερμοκρασίες ψυγείων <span className="text-xs font-normal text-ink-3">· στο άνοιγμα και στο κλείσιμο</span></h2>
+            <h2 className="font-semibold">🌡️ Θερμοκρασίες ψυγείων <span className="text-xs font-normal text-ink-3">· πρωί και απόγευμα, με ένα πάτημα</span></h2>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {board.units.map((u) => (
-                <UnitCard key={u.id} unit={u} readingsPerDay={board.readingsPerDay} signedBy={signedBy} onSaved={onSaved} />
+                <UnitCard key={u.id} unit={u} hour={board.hour} signedBy={signedBy} onSaved={onSaved} />
               ))}
             </div>
           </section>

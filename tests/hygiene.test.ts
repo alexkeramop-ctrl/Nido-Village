@@ -1,7 +1,26 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { seeded, employeeByName } from "./helpers";
 import { defaultExpiry, docStatus, parseTemp, taskDue, weekStart, withinLimits, TEMPLATE_TASKS, TEMPLATE_UNITS } from "@/lib/hygiene";
-import { hygieneAlerts, listDocs, listLogs, listTasks, listUnits, loadTemplate, missingDocKinds, recordLog, todayBoard, upsertDoc, upsertUnit, voidLog } from "@/server/services/hygiene";
+import {
+  ensureHygieneInstalled,
+  hygieneAlerts,
+  hygieneReminder,
+  listDocs,
+  listLogs,
+  listTasks,
+  listUnits,
+  loadTemplate,
+  missingDocKinds,
+  quickAddUnit,
+  recordLog,
+  todayBoard,
+  undoOwnLog,
+  unitAlert,
+  upsertDoc,
+  upsertUnit,
+  voidLog,
+} from "@/server/services/hygiene";
+import { addDays, athensDayStart } from "@/server/services/reports";
 import { todayAthens } from "@/server/services/reports";
 
 describe("υγιεινή: κανόνες", () => {
@@ -56,12 +75,22 @@ beforeAll(async () => {
 });
 
 describe("υγιεινή: καταγραφές", () => {
-  it("πρότυπο: φορτώνει μία φορά, χωρίς διπλά", async () => {
-    const a = await loadTemplate(manager);
-    expect(a).toEqual({ units: TEMPLATE_UNITS.length, tasks: TEMPLATE_TASKS.length });
-    const b = await loadTemplate(manager);
-    expect(b).toEqual({ units: 0, tasks: 0 });
+  it("προεγκατάσταση: την πρώτη φορά μπαίνουν μόνα τους Ψυγείο 1, Ψυγείο 2, Καταψύκτης 1 και το πρόγραμμα· μία φορά", async () => {
+    expect(await listUnits()).toHaveLength(0);
+    const board = await todayBoard();
+    expect(board.units.map((u) => u.name)).toEqual(["Ψυγείο 1", "Ψυγείο 2", "Καταψύκτης 1"]);
+    expect(board.tasks).toHaveLength(TEMPLATE_TASKS.length);
+    await ensureHygieneInstalled();
+    expect(await loadTemplate(manager)).toEqual({ units: 0, tasks: 0 });
     expect((await listUnits()).length).toBe(TEMPLATE_UNITS.length);
+  });
+
+  it("νέο ψυγείο με ένα πάτημα: «Ψυγείο 3» με τα όρια του είδους", async () => {
+    const id = await quickAddUnit("fridge", manager);
+    const u = (await listUnits()).find((x) => x.id === id)!;
+    expect(u).toMatchObject({ name: "Ψυγείο 3", kind: "fridge", minC: null, maxC: 5 });
+    const id2 = await quickAddUnit("freezer", manager);
+    expect((await listUnits()).find((x) => x.id === id2)!.name).toBe("Καταψύκτης 2");
   });
 
   it("εξοπλισμός: όρια έγκυρα", async () => {
@@ -76,13 +105,14 @@ describe("υγιεινή: καταγραφές", () => {
     const fridge = (await listUnits()).find((u) => u.kind === "fridge")!;
     const freezer = (await listUnits()).find((u) => u.kind === "freezer")!;
     let board = await todayBoard(today);
-    expect(board.units.find((u) => u.id === fridge.id)!.alert).toBe("missing");
+    expect(board.units.find((u) => u.id === fridge.id)!.slots).toEqual({ morning: null, evening: null });
 
     const ok = await recordLog({ kind: "temp", unitId: fridge.id, valueC: "3,5", signedBy: "Μαρία" }, staff);
     expect(ok.ok).toBe(true);
     board = await todayBoard(today);
-    expect(board.units.find((u) => u.id === fridge.id)!.alert).toBe("few"); // 1 από 2
-    expect(board.units.find((u) => u.id === fridge.id)!.readings[0].by).toBe("Μαρία");
+    const f = board.units.find((u) => u.id === fridge.id)!;
+    expect(f.slots.morning ?? f.slots.evening).toMatchObject({ valueC: 3.5, by: "Μαρία" });
+    expect(f.readings[0].by).toBe("Μαρία");
 
     await expect(recordLog({ kind: "temp", unitId: fridge.id, valueC: 9 }, staff)).rejects.toThrow(/διορθωτική/);
     const out = await recordLog({ kind: "temp", unitId: fridge.id, valueC: 9, note: "Ρύθμιση θερμοστάτη, ξαναμέτρηση σε 30′" }, staff);
@@ -92,7 +122,7 @@ describe("υγιεινή: καταγραφές", () => {
 
     await recordLog({ kind: "temp", unitId: fridge.id, valueC: 4 }, staff);
     board = await todayBoard(today);
-    expect(board.units.find((u) => u.id === fridge.id)!.alert).toBeNull();
+    expect(board.units.find((u) => u.id === fridge.id)!.alert).not.toBe("out");
 
     // Καταψύκτης: −15 είναι εκτός (όριο −18)
     await expect(recordLog({ kind: "temp", unitId: freezer.id, valueC: "-15" }, staff)).rejects.toThrow(/διορθωτική/);
@@ -126,7 +156,7 @@ describe("υγιεινή: καταγραφές", () => {
 
   it("ακύρωση λάθους: μένει στο αρχείο με αιτιολογία, δεν μετρά στα «Σήμερα»", async () => {
     const today = todayAthens();
-    const unit = (await listUnits()).find((u) => u.name === "Ψυγείο μπαρ 1")!;
+    const unit = (await listUnits()).find((u) => u.name === "Ψυγείο 2")!;
     const r = await recordLog({ kind: "temp", unitId: unit.id, valueC: 4 }, staff);
     await expect(voidLog(r.id, "", manager)).rejects.toThrow(/γιατί/);
     await voidLog(r.id, "Λάθος ψυγείο", manager);
@@ -153,5 +183,39 @@ describe("υγιεινή: καταγραφές", () => {
     await expect(upsertDoc({ kind: "pest", issuedOn: "2026-01-10", expiresOn: "2025-01-10" }, manager)).rejects.toThrow(/μετά/);
     const alerts = await hygieneAlerts();
     expect(alerts.docs).toBeGreaterThan(0);
+  });
+});
+
+describe("υγιεινή: πρωί/απόγευμα και υπενθυμίσεις (ποτέ αυτόματη τιμή)", () => {
+  const today = "2026-12-03";
+  const at = (h: number, m = 0) => new Date(athensDayStart(today).getTime() + (h * 60 + m) * 60_000).toISOString();
+  it("πρωινή: υπενθύμιση από τις 10:00, εκπρόθεσμη από τις 12:00· απογευματινή από τις 18:00· εκτός ορίων πρώτα", () => {
+    expect(unitAlert([], 9)).toBeNull();
+    expect(unitAlert([], 10)).toBe("due");
+    expect(unitAlert([], 12)).toBe("late");
+    expect(unitAlert([{ at: at(9, 15), ok: true }], 13)).toBeNull();
+    expect(unitAlert([{ at: at(12, 40), ok: true }], 13)).toBeNull(); // μετρήθηκε αργά: γράφτηκε με την πραγματική ώρα
+    expect(unitAlert([{ at: at(9, 15), ok: true }], 18)).toBe("due");
+    expect(unitAlert([{ at: at(9, 15), ok: true }, { at: at(18, 30), ok: true }], 21)).toBeNull();
+    expect(unitAlert([{ at: at(9, 15), ok: false }], 9)).toBe("out");
+    expect(unitAlert([{ at: at(15, 0), ok: true }], 16)).toBe("late"); // μόνο απογευματινή: η πρωινή λείπει
+  });
+
+  it("ταμείο: πόσα ψυγεία θέλουν μέτρηση (αύριο στις 13:00, χωρίς καμία = όλα εκπρόθεσμα)", async () => {
+    const tomorrow1pm = new Date(athensDayStart(addDays(todayAthens(), 1)).getTime() + 13 * 3600_000);
+    const r = await hygieneReminder(tomorrow1pm);
+    expect(r).toEqual({ due: (await listUnits()).length, late: true, out: 0 });
+    const tomorrow9am = new Date(athensDayStart(addDays(todayAthens(), 1)).getTime() + 9 * 3600_000);
+    expect(await hygieneReminder(tomorrow9am)).toEqual({ due: 0, late: false, out: 0 });
+  });
+
+  it("αναίρεση λάθος πατήματος: μόνο ο ίδιος και μόνο 2 λεπτά", async () => {
+    const unit = (await listUnits()).find((u) => u.name === "Ψυγείο 1")!;
+    const a = await recordLog({ kind: "temp", unitId: unit.id, valueC: 3 }, staff);
+    await expect(undoOwnLog(a.id, manager)).rejects.toThrow(/2 λεπτά/);
+    await expect(undoOwnLog(a.id, staff, Date.now() + 3 * 60_000)).rejects.toThrow(/2 λεπτά/);
+    await undoOwnLog(a.id, staff);
+    const row = (await listLogs({ from: todayAthens(), to: todayAthens(), kind: "temp" })).find((x) => x.id === a.id)!;
+    expect(row.voided?.reason).toMatch(/Αναίρεση/);
   });
 });

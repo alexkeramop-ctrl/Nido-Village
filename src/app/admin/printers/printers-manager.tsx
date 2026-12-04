@@ -100,8 +100,9 @@ export function PrintersManager({ stations, jobs, kinds }: { stations: Station[]
       />
 
       <InfoBox>
-        <strong>Driver «console»</strong>: το δελτίο γράφεται στο log του server (για δοκιμές/ανάπτυξη). <strong>Driver «tcp»</strong>: στέλνει ESC/POS στον
-        εκτυπωτή δικτύου στη διεύθυνση IP:9100. Οι ελληνικοί χαρακτήρες απαιτούν κωδικοσελίδα που υποστηρίζει ο εκτυπωτής (συνήθως cp737 ή cp1253).
+        <strong>«Γέφυρα»</strong> (για το online ταμείο): ο εκτυπωτής δικτύου του μαγαζιού τυπώνει μέσω της γέφυρας (IP:9100). <strong>«tcp»</strong>: απευθείας από
+        server στο ίδιο δίκτυο (box στο μαγαζί). <strong>«console»</strong>: μόνο προεπισκόπηση, δεν τυπώνει. Τα ελληνικά θέλουν κωδικοσελίδα που υποστηρίζει ο
+        εκτυπωτής (συνήθως cp737 ή cp1253).
       </InfoBox>
 
       <Section title="Σταθμοί" flush>
@@ -127,8 +128,8 @@ export function PrintersManager({ stations, jobs, kinds }: { stations: Station[]
                 <tr key={s.id} className={s.enabled ? "" : "opacity-60"}>
                   <td className="font-medium">{s.name}</td>
                   <td className="text-ink-2">{s.kindLabel}</td>
-                  <td className="num">{s.driver}</td>
-                  <td className="num text-ink-2">{s.driver === "tcp" ? `${s.host ?? "—"}:${s.port}` : "—"}</td>
+                  <td className="num">{s.driver === "bridge" ? "γέφυρα" : s.driver}</td>
+                  <td className="num text-ink-2">{s.driver === "tcp" || s.driver === "bridge" ? `${s.host ?? "—"}:${s.port}` : "—"}</td>
                   <td className="num text-ink-2">{s.codepage}</td>
                   <td className="num text-ink-2">{s.columns}</td>
                   <td>{s.cutter ? "Ναι" : "Όχι"}</td>
@@ -246,13 +247,14 @@ export function PrintersManager({ stations, jobs, kinds }: { stations: Station[]
           </Field>
           <Field label="Driver">
             <select name="driver" className="input" value={driver} onChange={(e) => setDriver(e.target.value)}>
-              <option value="console">console (log server)</option>
-              <option value="tcp">tcp (εκτυπωτής δικτύου)</option>
+              <option value="bridge">Γέφυρα (εκτυπωτής δικτύου στο μαγαζί, για το online)</option>
+              <option value="tcp">tcp (απευθείας από server στο ίδιο δίκτυο)</option>
+              <option value="console">console (μόνο προεπισκόπηση)</option>
             </select>
           </Field>
           <div className="grid grid-cols-[1fr_6rem] gap-2">
             <Field label="Διεύθυνση IP">
-              <input name="host" className="input num" defaultValue={editing?.host ?? ""} placeholder="192.168.1.50" disabled={driver !== "tcp"} required={driver === "tcp"} />
+              <input name="host" className="input num" defaultValue={editing?.host ?? ""} placeholder="192.168.1.50" disabled={driver === "console"} required={driver !== "console"} />
             </Field>
             <Field label="Θύρα">
               <input name="port" type="number" className="input num" defaultValue={editing?.port ?? 9100} min={1} max={65535} />

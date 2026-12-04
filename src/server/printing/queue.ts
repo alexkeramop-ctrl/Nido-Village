@@ -2,7 +2,7 @@
  * Ουρά εκτύπωσης. Οι εργασίες γράφονται στη βάση (print_jobs) και ένας worker
  * μέσα στη διεργασία του server τις στέλνει στους εκτυπωτές με επαναλήψεις.
  */
-import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, notInArray, or } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { DbLike } from "@/server/audit";
 import { emit, subscribe } from "@/server/events";
@@ -44,10 +44,13 @@ export async function findReceiptStation(db: DbLike) {
 export async function processQueueOnce(): Promise<number> {
   const db = await getDb();
   const now = new Date();
+  // Οι εκτυπωτές «γέφυρας» τυπώνονται από τη γέφυρα στο μαγαζί (printing/bridge.ts), όχι από εδώ.
+  const bridged = (await db.select({ id: schema.printStations.id }).from(schema.printStations).where(eq(schema.printStations.driver, "bridge"))).map((r) => r.id);
   const jobs = await db.query.printJobs.findMany({
     where: and(
       eq(schema.printJobs.status, "queued"),
       or(isNull(schema.printJobs.nextAttemptAt), lte(schema.printJobs.nextAttemptAt, now)),
+      bridged.length ? notInArray(schema.printJobs.stationId, bridged) : undefined,
     ),
     orderBy: [asc(schema.printJobs.id)],
     limit: 20,
@@ -118,6 +121,8 @@ export async function checkStationHealth(stationId: number): Promise<boolean> {
   const db = await getDb();
   const s = await db.query.printStations.findFirst({ where: eq(schema.printStations.id, stationId) });
   if (!s) return false;
+  // Γέφυρα: ο server δεν βλέπει το δίκτυο του μαγαζιού· «ζωντανή» = η γέφυρα επικοινώνησε πρόσφατα.
+  if (s.driver === "bridge") return (await import("./bridge")).bridgeOnline();
   if (s.driver !== "tcp") return true;
   const ok = await checkTcp(s.host ?? "127.0.0.1", s.port);
   await db

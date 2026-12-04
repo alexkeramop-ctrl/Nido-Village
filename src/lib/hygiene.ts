@@ -130,14 +130,50 @@ export const DOC_KINDS: Record<DocKind, { label: string; file: number; years: nu
   other: { label: "Άλλο έγγραφο", file: 0, years: null, required: "no" },
 };
 
-/** Πρότυπος εξοπλισμός για να ξεκινήσει ο επιχειρηματίας (τα ονόματα αλλάζουν). */
+/** Προεγκατεστημένος εξοπλισμός (μπαίνει μόνος του την πρώτη φορά· τα ονόματα αλλάζουν, προστίθενται κι άλλα με ένα κουμπί). */
 export const TEMPLATE_UNITS: { name: string; kind: UnitKind }[] = [
-  { name: "Ψυγείο κουζίνας", kind: "fridge" },
-  { name: "Καταψύκτης κουζίνας", kind: "freezer" },
-  { name: "Ψυγείο μπαρ 1", kind: "fridge" },
-  { name: "Ψυγείο μπαρ 2", kind: "fridge" },
-  { name: "Βιτρίνα γλυκών", kind: "display" },
+  { name: "Ψυγείο 1", kind: "fridge" },
+  { name: "Ψυγείο 2", kind: "fridge" },
+  { name: "Καταψύκτης 1", kind: "freezer" },
 ];
+
+/** Όνομα για νέο εξοπλισμό με ένα πάτημα: «Ψυγείο 3», «Καταψύκτης 2»… */
+export const UNIT_BASE_NAME: Record<UnitKind, string> = {
+  fridge: "Ψυγείο",
+  freezer: "Καταψύκτης",
+  display: "Βιτρίνα γλυκών",
+  icecream: "Βιτρίνα παγωτού",
+  hot: "Θερμοθάλαμος",
+  other: "Εξοπλισμός",
+};
+
+/**
+ * Τιμές με ένα πάτημα ανά είδος (ό,τι δείχνει το θερμόμετρο). Περιέχουν και τιμές εκτός ορίων: ο ταμίας πατά αυτό που
+ * ΒΛΕΠΕΙ, και αν είναι εκτός ορίων το πρόγραμμα ζητά διορθωτική ενέργεια.
+ */
+export const QUICK_VALUES: Record<UnitKind, number[]> = {
+  fridge: [2, 3, 4, 5, 6, 8],
+  freezer: [-22, -20, -18, -16, -14],
+  display: [4, 5, 6, 7, 8, 10],
+  icecream: [-20, -18, -16, -14, -12],
+  hot: [55, 60, 65, 70, 75],
+  other: [],
+};
+
+/**
+ * Δύο μετρήσεις την ημέρα: πρωί (ως τις 14:00) και απόγευμα (από τις 14:00).
+ * Υπενθύμιση στο ταμείο: πρωινή από τις 10:00, απογευματινή από τις 18:00· η πρωινή μετά τις 12:00 θεωρείται εκπρόθεσμη.
+ * Η μέτρηση γράφεται ΠΑΝΤΑ με την πραγματική ώρα: το πρόγραμμα δεν συμπληρώνει ποτέ μόνο του τιμές.
+ */
+export const SLOTS = { eveningFrom: 14, morningRemindFrom: 10, morningDeadline: 12, eveningRemindFrom: 18 } as const;
+export type Slot = "morning" | "evening";
+export const SLOT_LABEL: Record<Slot, string> = { morning: "Πρωί", evening: "Απόγευμα" };
+export const slotOfHour = (hour: number): Slot => (hour < SLOTS.eveningFrom ? "morning" : "evening");
+
+/** Ώρα Αθήνας (0–23) μιας στιγμής. */
+export function athensHour(at: Date): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Athens", hour: "2-digit", hourCycle: "h23" }).format(at));
+}
 
 /** Πρότυπο πρόγραμμα καθαρισμού για καφέ-εστιατόριο με παιδότοπο. */
 export const TEMPLATE_TASKS: { name: string; area: string; frequency: Frequency; instructions: string }[] = [

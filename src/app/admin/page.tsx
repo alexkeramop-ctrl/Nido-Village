@@ -12,6 +12,7 @@ import { listIngredients } from "@/server/services/inventory";
 import { listStations } from "@/server/services/printers";
 import { listPickupBoard } from "@/server/services/public-order";
 import { hygieneAlerts } from "@/server/services/hygiene";
+import { bridgeAlerts } from "@/server/printing/bridge";
 import { addDays, todayDashboard } from "@/server/services/reports";
 import { formatEuro } from "@/server/money";
 
@@ -30,7 +31,7 @@ function greeting() {
 export default async function AdminOverviewPage() {
   const user = await requirePageUser("manager", "admin");
   const isAdmin = user.role === "admin";
-  const [dash, ingredients, stations, events, pickup, hyg] = await Promise.all([todayDashboard(), listIngredients(), listStations(), upcomingEvents(30, 100), listPickupBoard(), hygieneAlerts()]);
+  const [dash, ingredients, stations, events, pickup, hyg, bridge] = await Promise.all([todayDashboard(), listIngredients(), listStations(), upcomingEvents(30, 100), listPickupBoard(), hygieneAlerts(), bridgeAlerts()]);
   const fin = isAdmin ? await financeMonth(dash.today.slice(0, 7)) : null;
   const cloud = publisherStatus();
   const low = ingredients.filter((i) => i.low);
@@ -247,7 +248,18 @@ export default async function AdminOverviewPage() {
         </div>
         <div className="glass p-4 space-y-3">
           <div className="glass-label">Σύστημα</div>
-          <Status ok={!printerIssues.length} label="Εκτυπωτές" detail={printerIssues.length ? printerIssues.map((p) => p.name).join(", ") : `${stations.filter((st) => st.enabled).length} σε λειτουργία`} href="/admin/printers" />
+          <Status
+            ok={!printerIssues.length && !(bridge.used && !bridge.online)}
+            label="Εκτυπωτές"
+            detail={
+              bridge.used && !bridge.online
+                ? `Η γέφυρα εκτύπωσης δεν απαντά${bridge.waiting ? ` · ${bridge.waiting} σε αναμονή` : ""}`
+                : printerIssues.length
+                  ? printerIssues.map((p) => p.name).join(", ")
+                  : `${stations.filter((st) => st.enabled).length} σε λειτουργία`
+            }
+            href="/admin/printers"
+          />
           <Status
             ok={!cloud.lastError}
             label="Συγχρονισμός cloud"

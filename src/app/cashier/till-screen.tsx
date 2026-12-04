@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Modal, Money, useToast } from "@/components/ui";
@@ -424,6 +425,25 @@ export function TillScreen({
             >
               <span className="truncate">QR: {qrSummary(areas, shift.qrAreaIds, shift.qrTakeaway)}</span>
             </button>
+          )}
+          {snap.hygiene && (snap.hygiene.due > 0 || snap.hygiene.out > 0) && (
+            <Link
+              href="/pda/hygiene"
+              data-testid="hygiene-alert"
+              className={`btn btn-sm border ${snap.hygiene.late || snap.hygiene.out ? "bg-danger-soft text-danger border-danger/40" : "bg-warn-soft text-warn border-warn/40"}`}
+              title="Μέτρηση θερμοκρασίας ψυγείων (Υγιεινή)"
+            >
+              🌡️ {snap.hygiene.out ? `Ψυγείο εκτός ορίων (${snap.hygiene.out})` : `Μέτρησε ψυγεία (${snap.hygiene.due})`}
+            </Link>
+          )}
+          {snap.printing?.stuck && (
+            <span
+              data-testid="print-alert"
+              className="btn btn-sm border bg-danger-soft text-danger border-danger/40 cursor-default"
+              title="Οι εκτυπώσεις περιμένουν τη γέφυρα εκτύπωσης στο μαγαζί. Έλεγξε ότι ο υπολογιστής της γέφυρας είναι ανοιχτός και έχει internet."
+            >
+              {snap.printing.online ? `⚠ Εκτυπώσεις σε αναμονή: ${snap.printing.waiting}` : `⚠ Δεν τυπώνει: η γέφυρα δεν απαντά${snap.printing.waiting ? ` (${snap.printing.waiting})` : ""}`}
+            </span>
           )}
           {snap.fiscal.count > 0 && (
             <button
