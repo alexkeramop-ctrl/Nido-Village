@@ -1,10 +1,11 @@
 /**
  * Παραγωγή bytes ESC/POS από TicketDoc.
- * Ελληνικά: επιλογή κωδικοσελίδας στον εκτυπωτή (ESC t n) και κωδικοποίηση με iconv-lite.
+ * Ελληνικά: επιλογή κωδικοσελίδας στον εκτυπωτή (ESC t n) και κωδικοποίηση με τους πίνακες του ./codepages
+ * (ίδιο αποτέλεσμα με την iconv-lite, χωρίς τα ~500 KiB της στο Cloudflare Worker).
  * Οι αριθμοί κωδικοσελίδας ακολουθούν τον πίνακα Epson (οι περισσότεροι κλώνοι τον σέβονται).
  */
-import iconv from "iconv-lite";
 import type { Codepage } from "@/db/schema";
+import { HIGH_HALF } from "./codepages";
 import { renderText, upperGreek, wrap, type TicketDoc } from "./ticket";
 
 const ESC = 0x1b;
@@ -16,11 +17,19 @@ const CODEPAGE_NUMBER: Record<Codepage, number> = {
   "iso8859-7": 15,
 };
 
-const ICONV_NAME: Record<Codepage, string> = {
-  cp737: "cp737",
-  cp1253: "win1253",
-  "iso8859-7": "iso88597",
-};
+/** Χαρακτήρας → byte για κάθε σελίδα (φτιάχνεται μία φορά). Όπως η iconv-lite: αν δύο bytes δίνουν τον ίδιο χαρακτήρα, κρατιέται το τελευταίο. */
+const ENCODE = new Map<Codepage, Map<number, number>>();
+function encoderOf(codepage: Codepage): Map<number, number> {
+  let m = ENCODE.get(codepage);
+  if (!m) {
+    m = new Map();
+    const high = HIGH_HALF[codepage];
+    for (let i = 0; i < 0x80; i++) m.set(i, i);
+    for (let i = 0; i < high.length; i++) m.set(high.charCodeAt(i), 0x80 + i);
+    ENCODE.set(codepage, m);
+  }
+  return m;
+}
 
 export type EscposOptions = {
   codepage: Codepage;
@@ -36,8 +45,13 @@ function sanitize(text: string, codepage: Codepage): string {
   return t;
 }
 
+/** Κείμενο → bytes της σελίδας. Ό,τι δεν υπάρχει στη σελίδα γίνεται «?» (ανά μονάδα UTF-16, όπως η iconv-lite). */
 export function encodeText(text: string, codepage: Codepage): Buffer {
-  return iconv.encode(sanitize(text, codepage), ICONV_NAME[codepage]);
+  const m = encoderOf(codepage);
+  const s = sanitize(text, codepage);
+  const out = Buffer.alloc(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = m.get(s.charCodeAt(i)) ?? 0x3f;
+  return out;
 }
 
 class Bytes {

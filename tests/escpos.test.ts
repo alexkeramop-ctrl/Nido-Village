@@ -94,3 +94,28 @@ describe("logo image", () => {
     expect(renderText({ lines: [{ t: "image", ...img }] }, 42)).toContain("[ΛΟΓΟΤΥΠΟ 384x");
   });
 });
+
+describe("κωδικοσελίδες χωρίς iconv-lite", () => {
+  // Αναφορά: η iconv-lite (μόνο στα tests). Κάθε μονάδα UTF-16 πρέπει να δίνει τα ίδια bytes.
+  it("ίδια bytes με την iconv-lite για κάθε χαρακτήρα 0x0000–0xFFFF, σε cp737 / cp1253 / iso8859-7", async () => {
+    const iconv = (await import("iconv-lite")).default;
+    const names = { cp737: "cp737", cp1253: "win1253", "iso8859-7": "iso88597" } as const;
+    for (const [cp, name] of Object.entries(names) as [keyof typeof names, string][]) {
+      const diffs: string[] = [];
+      for (let c = 0; c <= 0xffff; c++) {
+        const ch = String.fromCharCode(c);
+        let ref = ch.normalize("NFC");
+        if (cp === "cp737") ref = ref.replace(/€/g, "EUR");
+        const a = encodeText(ch, cp);
+        const b = iconv.encode(ref, name);
+        if (!a.equals(b)) diffs.push(c.toString(16));
+        if (diffs.length > 5) break;
+      }
+      expect(diffs, cp).toEqual([]);
+    }
+  });
+  it("ελληνικό κείμενο με τόνους, €, emoji", () => {
+    expect([...encodeText("Καφές 2,50€ 😀", "cp1253")]).toEqual([0xca, 0xe1, 0xf6, 0xdd, 0xf2, 0x20, 0x32, 0x2c, 0x35, 0x30, 0x80, 0x20, 0x3f, 0x3f]);
+    expect(encodeText("€", "cp737").toString("latin1")).toBe("EUR");
+  });
+});
