@@ -7,16 +7,21 @@ function secret() {
   return new TextEncoder().encode(process.env.NIDO_SECRET ?? "nido-village-dev-secret-change-me");
 }
 
+/** Παλιά διεύθυνση: όλα πάνε στο pos (μένει μόνο ως προώθηση, για τυπωμένα QR και αποθηκευμένους συνδέσμους). */
+const LEGACY_HOSTS: Record<string, string> = { "pda.nidovillage.gr": "pos.nidovillage.gr" };
+
 /**
  * Online (*.nidovillage.gr) μόνο με https: σε http το PIN και το cookie της σύνδεσης ταξιδεύουν χωρίς κρυπτογράφηση.
+ * Το παλιό pda.nidovillage.gr στέλνει στο pos.nidovillage.gr με την ίδια διαδρομή (π.χ. QR μενού /order/…).
  * Στο κατάστημα (local-first, IP του LAN / localhost) δεν αλλάζει τίποτα.
  */
 export function httpsRedirect(req: NextRequest): NextResponse | null {
   const host = (req.headers.get("host") ?? req.nextUrl.host).split(":")[0].toLowerCase();
   if (!/(^|\.)nidovillage\.gr$/.test(host)) return null;
+  const target = LEGACY_HOSTS[host];
   const proto = (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")).split(",")[0].trim().toLowerCase();
-  if (proto !== "http") return null;
-  const url = new URL(req.nextUrl.pathname + req.nextUrl.search, `https://${host}`);
+  if (!target && proto !== "http") return null;
+  const url = new URL(req.nextUrl.pathname + req.nextUrl.search, `https://${target ?? host}`);
   return NextResponse.redirect(url, 308);
 }
 

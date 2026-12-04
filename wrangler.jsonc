@@ -1,4 +1,4 @@
-// Cloudflare Workers: POS στο pos.nidovillage.gr (και παλιό pda.nidovillage.gr). Build: npm run build:cf · Deploy: npm run deploy:cf
+// Cloudflare Workers: POS στο pos.nidovillage.gr (το παλιό pda.nidovillage.gr προωθεί εκεί). Build: npm run build:cf · Deploy: npm run deploy:cf
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "nido-pda-app",
@@ -20,7 +20,7 @@
   // Ο κώδικας τρέχει κοντά στη βάση (Φρανκφούρτη): κάθε σελίδα κάνει πολλά ερωτήματα, οπότε γλιτώνει τις διαδρομές.
   "placement": { "mode": "smart" },
   // Το Cloudflare δημιουργεί μόνο του την εγγραφή DNS και το πιστοποιητικό κάθε domain.
-  // pos = η κύρια διεύθυνση· το pda μένει για όσα QR/σελιδοδείκτες υπάρχουν ήδη.
+  // pos = η μόνη διεύθυνση του POS· το pda μόνο προωθεί στο pos (src/proxy.ts) για τα QR/σελιδοδείκτες που υπάρχουν ήδη.
   "routes": [
     { "pattern": "pos.nidovillage.gr", "custom_domain": true },
     { "pattern": "pda.nidovillage.gr", "custom_domain": true }
