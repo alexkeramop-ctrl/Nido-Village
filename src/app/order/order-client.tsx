@@ -161,7 +161,8 @@ export function OrderClient({
   // Εισφορά πλαστικών (ν. 4736/2020): ίδιος υπολογισμός με το ταμείο, ώστε ο πελάτης να βλέπει το ποσό που θα πληρώσει.
   const plasticFee = plasticFeeOf(cart);
   const hasPlastic = useMemo(() => menu.some((c) => c.products.some((p) => p.plasticPieces > 0)), [menu]);
-  const cartTotal = cart.reduce((n, l) => n + lineTotal(l), 0) + plasticFee.grossCents;
+  // Η εισφορά πλαστικών περιλαμβάνεται στις τιμές: δεν προστίθεται, φαίνεται ενημερωτικά.
+  const cartTotal = cart.reduce((n, l) => n + lineTotal(l), 0);
   const inCart = useMemo(() => {
     const m = new Map<number, number>();
     for (const l of cart) m.set(l.productId, (m.get(l.productId) ?? 0) + l.qty);
@@ -236,7 +237,7 @@ export function OrderClient({
           </p>
           {hasPlastic && (
             <p className="text-[11px] text-ink-3 mt-1" data-testid="qr-plastic-note">
-              ♻ Στα ροφήματα σε ποτήρι μιας χρήσης προστίθεται εισφορά πλαστικού {formatEuro(plasticFeeOf([{ qty: 1, plasticPieces: 1 }]).grossCents)} ανά τεμάχιο (ν. 4736/2020).
+              ♻ Οι τιμές των ροφημάτων σε ποτήρι μιας χρήσης περιλαμβάνουν την εισφορά πλαστικού {formatEuro(plasticFeeOf([{ qty: 1, plasticPieces: 1 }]).grossCents)} (ν. 4736/2020).
             </p>
           )}
           {tableMissing && (
@@ -391,9 +392,9 @@ export function OrderClient({
             </ul>
           )}
 
-          {plasticFee.grossCents > 0 && (
+          {plasticFee.grossCents > 0 && plasticFee.grossCents <= cartTotal && (
             <div className="flex items-center justify-between text-sm text-ink-2 border-t border-line pt-3">
-              <span>♻ Εισφορά πλαστικών (ν.4736/2020) · {plasticFee.pieces} τεμ.</span>
+              <span>♻ Περιλαμβάνει εισφορά πλαστικών (ν.4736/2020) · {plasticFee.pieces} τεμ.</span>
               <Money cents={plasticFee.grossCents} />
             </div>
           )}

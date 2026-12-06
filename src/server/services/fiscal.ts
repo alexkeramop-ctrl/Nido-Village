@@ -10,7 +10,7 @@
  *       → η Wrapp αρνείται διπλό external_id, άρα ΠΟΤΕ δύο αποδείξεις για μία πώληση·
  *     - αν απορρίφθηκε (λάθος στοιχεία, myDATA): νέο external_id στην επόμενη προσπάθεια, αφού διορθωθεί η αιτία.
  */
-import { plasticFeeOf, type PlasticFee } from "@/lib/plastic-fee";
+
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
@@ -125,8 +125,6 @@ export type ReceiptSource = {
   payments: { method: string; amountCents: number }[];
   /** Τιμολόγιο σε επιχείρηση αντί για απόδειξη. */
   party?: InvoiceParty | null;
-  /** Εισφορά πλαστικών του λογαριασμού (ν. 4736/2020). */
-  plasticFee?: PlasticFee | null;
 };
 
 type FiscalRow = typeof schema.fiscalDocuments.$inferSelect;
@@ -148,7 +146,6 @@ function buildFor(src: ReceiptSource, settings: WrappSettings, externalId: strin
     branchId: settings.branchId,
     externalId,
     classificationCategory: settings.classificationCategory,
-    plasticFee: src.plasticFee ?? null,
     invoice: p
       ? {
           type: settings.invoiceType!,
@@ -315,8 +312,9 @@ export async function receiptSourceOf(sessionId: number): Promise<ReceiptSource>
       qty: i.qty,
       grossCents: (i.unitPriceCents + i.modifiers.reduce((n, m) => n + m.priceDeltaCents, 0)) * i.qty,
       vatRatePct: Number(i.vatRatePct),
+      plasticPieces: i.plasticPieces,
+      plasticFeeCents: i.plasticFeeCents,
     })),
-    plasticFee: plasticFeeOf(live),
   };
 }
 
@@ -410,10 +408,9 @@ export async function openReceiptAlerts(registerId: number | null): Promise<{ co
 }
 
 /**
- * Δοκιμαστική απόδειξη 1,00 € + εισφορά ενός πλαστικού ποτηριού 0,05 € (μόνο στο δοκιμαστικό περιβάλλον): ελέγχει όλη
- * τη διαδρομή χωρίς πώληση, μαζί με τη γραμμή τέλους της εισφοράς πλαστικών.
+ * Δοκιμαστική απόδειξη 1,00 € (μόνο στο δοκιμαστικό περιβάλλον): ελέγχει όλη τη διαδρομή χωρίς πώληση, μαζί με τη γραμμή
+ * τέλους της εισφοράς ενός πλαστικού ποτηριού (0,95 € είδος + 0,05 € εισφορά).
  */
-const TEST_FEE = plasticFeeOf([{ qty: 1, plasticPieces: 1 }]);
 export async function issueTestReceipt(): Promise<WrappInvoice> {
   const cfg = wrappConfig();
   if (!cfg) throw new Error("Δεν έχουν οριστεί τα στοιχεία της Wrapp (WRAPP_API_KEY, WRAPP_EMAIL).");
@@ -421,10 +418,9 @@ export async function issueTestReceipt(): Promise<WrappInvoice> {
   const settings = await getWrappSettings();
   if (!settings.receiptBookId) throw new Error("Διάλεξε πρώτα βιβλίο «Απόδειξη Λιανικής Πώλησης» (11.1) και πάτα Αποθήκευση.");
   const body = buildWrappReceipt({
-    lines: [{ name: "Δοκιμή σύνδεσης Nido", qty: 1, grossCents: 100, vatRatePct: 13 }],
+    lines: [{ name: "Δοκιμή σύνδεσης Nido", qty: 1, grossCents: 100, vatRatePct: 13, plasticPieces: 1 }],
     discountCents: 0,
-    plasticFee: TEST_FEE,
-    payments: [{ method: "cash", amountCents: 100 + TEST_FEE.grossCents }],
+    payments: [{ method: "cash", amountCents: 100 }],
     billingBookId: settings.receiptBookId,
     branchId: settings.branchId,
     externalId: `nido-test-${randomBytes(5).toString("hex")}`,

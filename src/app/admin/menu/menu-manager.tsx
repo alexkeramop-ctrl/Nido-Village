@@ -350,7 +350,7 @@ export function MenuManager({
           <Field label="Σειρά">
             <input name="sort" type="number" className="input num" defaultValue={editingProd?.sort ?? 0} />
           </Field>
-          <Field label="Πλαστικά μιας χρήσης (εισφορά)" hint="Ν. 4736/2020: 0,04 € + ΦΠΑ ανά τεμάχιο, χωριστή γραμμή στην απόδειξη. Το καπάκι που αποσπάται μετρά ως δεύτερο τεμάχιο.">
+          <Field label="Πλαστικά μιας χρήσης (εισφορά)" hint="Ν. 4736/2020: 0,04 € + ΦΠΑ ανά τεμάχιο. Περιλαμβάνεται στην τιμή (ο πελάτης πληρώνει όσο γράφει το μενού) και γράφεται χωριστά στην απόδειξη. Το καπάκι που αποσπάται μετρά ως δεύτερο τεμάχιο.">
             <select name="plasticPieces" className="input" defaultValue={editingProd?.plasticPieces ?? 0} data-testid="plastic-pieces">
               <option value={0}>Όχι (γυάλινο/κεραμικό, κουτάκι, μπουκάλι)</option>
               <option value={1}>1 · πλαστικό ποτήρι (≈ 0,05 €)</option>

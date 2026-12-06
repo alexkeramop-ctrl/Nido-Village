@@ -15,7 +15,7 @@ import { billTicket, receiptTicket, type BillLine, type VatBreakdown } from "@/s
 import { getSettings } from "./settings";
 import { logoImage } from "@/server/printing/logo";
 import { releaseHeldOrdersTx } from "./held-orders";
-import { plasticFeeOf, PLASTIC_FEE, type PlasticFee } from "@/lib/plastic-fee";
+import { absorbPlasticFee, PLASTIC_FEE, type PlasticFee } from "@/lib/plastic-fee";
 
 type ItemWithMods = {
   qty: number;
@@ -34,46 +34,57 @@ export function lineTotalCents(i: ItemWithMods): number {
 }
 
 export type Totals = {
-  /** Άθροισμα ειδών (χωρίς την εισφορά πλαστικών). */
+  /** Άθροισμα ειδών με τις τιμές του μενού (η εισφορά πλαστικών είναι μέσα). */
   subtotalCents: number;
+  /** Άθροισμα ειδών ΧΩΡΙΣ την εισφορά (όπως τυπώνονται τα είδη στην απόδειξη). */
+  goodsSubtotalCents: number;
   discountCents: number;
-  /** Πληρωτέο: είδη − έκπτωση + εισφορά πλαστικών. */
+  /** Πληρωτέο: είδη − έκπτωση (η εισφορά δεν προστίθεται: την απορροφά η τιμή). */
   totalCents: number;
   paidCents: number;
   dueCents: number;
   /** ΦΠΑ ανά συντελεστή· ο ΦΠΑ της εισφοράς είναι μέσα στο 24%. */
   vat: VatBreakdown;
-  /** Εισφορά πλαστικών: χωριστή γραμμή, χωρίς έκπτωση. */
+  /** Εισφορά πλαστικών (ν. 4736/2020): πάντα υπολογισμένη (για τις αναφορές/δήλωση τριμήνου). */
   plasticFee: PlasticFee;
+  /** Αν η εισφορά γράφεται χωριστά στην απόδειξη (όχι όταν το πληρωτέο δεν την καλύπτει, π.χ. δώρο). */
+  plasticFeeOnReceipt: boolean;
+  /** Σύνολο κάθε μη ακυρωμένης γραμμής χωρίς την εισφορά (ίδια σειρά με τα είδη). */
+  lineGoodsCents: number[];
 };
 
 /**
- * Υπολογισμός συνόλων. Η έκπτωση κατανέμεται αναλογικά στις κατηγορίες ΦΠΑ των ειδών· η εισφορά πλαστικών
- * προστίθεται στο τέλος (δεν εκπίπτει) με τον δικό της ΦΠΑ 24%, υπολογισμένο από το καθαρό της ποσό.
+ * Υπολογισμός συνόλων. Η εισφορά πλαστικών ΠΕΡΙΛΑΜΒΑΝΕΤΑΙ στην τιμή: αφαιρείται από τις γραμμές των ειδών και γράφεται
+ * χωριστά με τον δικό της ΦΠΑ 24%, χωρίς να αλλάζει το πληρωτέο. Η έκπτωση κατανέμεται αναλογικά στις κατηγορίες ΦΠΑ των ειδών.
  */
 export function computeTotals(items: ItemWithMods[], discountCents: number, payments: { amountCents: number }[]): Totals {
   const live = items.filter((i) => i.status !== "voided");
-  const subtotal = live.reduce((n, i) => n + lineTotalCents(i), 0);
+  const gross = live.map((i) => lineTotalCents(i));
+  const subtotal = gross.reduce((n, g) => n + g, 0);
   const discount = Math.min(Math.max(0, discountCents), subtotal);
   const total = subtotal - discount;
+  const { fee, onReceipt, goodsGross } = absorbPlasticFee(
+    live.map((i, k) => ({ qty: i.qty, grossCents: gross[k], plasticPieces: i.plasticPieces, plasticFeeCents: i.plasticFeeCents })),
+    discount,
+  );
+  const goods = goodsGross.reduce((n, g) => n + g, 0);
   const byRate = new Map<number, number>();
-  for (const i of live) {
+  live.forEach((i, k) => {
     const r = Number(i.vatRatePct);
-    byRate.set(r, (byRate.get(r) ?? 0) + lineTotalCents(i));
-  }
+    byRate.set(r, (byRate.get(r) ?? 0) + goodsGross[k]);
+  });
   const vat: VatBreakdown = [];
   let allocated = 0;
   const rates = [...byRate.entries()].sort((a, b) => a[0] - b[0]);
-  rates.forEach(([rate, gross], idx) => {
-    let share = subtotal > 0 ? Math.round((discount * gross) / subtotal) : 0;
+  rates.forEach(([rate, g0], idx) => {
+    let share = goods > 0 ? Math.round((discount * g0) / goods) : 0;
     if (idx === rates.length - 1) share = discount - allocated;
     allocated += share;
-    const g = gross - share;
+    const g = g0 - share;
     const v = vatIncludedCents(g, rate);
     vat.push({ ratePct: rate, grossCents: g, vatCents: v, netCents: g - v });
   });
-  const fee = plasticFeeOf(live);
-  if (fee.grossCents) {
+  if (onReceipt) {
     const row = vat.find((v) => v.ratePct === PLASTIC_FEE.vatPct);
     if (row) {
       row.grossCents += fee.grossCents;
@@ -84,9 +95,19 @@ export function computeTotals(items: ItemWithMods[], discountCents: number, paym
       vat.sort((a, b) => a.ratePct - b.ratePct);
     }
   }
-  const grand = total + fee.grossCents;
   const paid = payments.reduce((n, p) => n + p.amountCents, 0);
-  return { subtotalCents: subtotal, discountCents: discount, totalCents: grand, paidCents: paid, dueCents: grand - paid, vat, plasticFee: fee };
+  return {
+    subtotalCents: subtotal,
+    goodsSubtotalCents: goods,
+    discountCents: discount,
+    totalCents: total,
+    paidCents: paid,
+    dueCents: total - paid,
+    vat,
+    plasticFee: fee,
+    plasticFeeOnReceipt: onReceipt,
+    lineGoodsCents: goodsGross,
+  };
 }
 
 export async function getSessionDetail(sessionId: number) {
@@ -108,10 +129,11 @@ export async function getSessionDetail(sessionId: number) {
 
 export type SessionDetail = NonNullable<Awaited<ReturnType<typeof getSessionDetail>>>;
 
-function billLines(items: SessionDetail["items"]): BillLine[] {
+/** Οι γραμμές για εκτύπωση: με την εισφορά πλαστικών αφαιρεμένη όταν γράφεται χωριστά (ίδια σειρά με το computeTotals). */
+function billLines(items: SessionDetail["items"], totals: Totals): BillLine[] {
   return items
     .filter((i) => i.status !== "voided")
-    .map((i) => ({ qty: i.qty, name: i.nameSnapshot, modifiers: i.modifiers.map((m) => m.nameSnapshot), lineTotalCents: lineTotalCents(i) }));
+    .map((i, k) => ({ qty: i.qty, name: i.nameSnapshot, modifiers: i.modifiers.map((m) => m.nameSnapshot), lineTotalCents: totals.lineGoodsCents[k] ?? lineTotalCents(i) }));
 }
 
 export async function applyDiscount(sessionId: number, discountCents: number, reason: string, employeeId: number) {
@@ -146,10 +168,10 @@ export async function printBill(sessionId: number, employeeId: number) {
     waiter: s.openedByEmployee.name,
     time: new Date(),
     covers: s.covers,
-    lines: billLines(s.items),
-    subtotalCents: s.totals.subtotalCents,
+    lines: billLines(s.items, s.totals),
+    subtotalCents: s.totals.goodsSubtotalCents,
     discountCents: s.totals.discountCents,
-    plasticFee: s.totals.plasticFee,
+    plasticFee: s.totals.plasticFeeOnReceipt ? s.totals.plasticFee : null,
     totalCents: s.totals.totalCents,
     vat: s.totals.vat,
     sessionId: s.id,
@@ -350,10 +372,10 @@ export async function issueReceiptForSession(sessionId: number, employeeId: numb
         waiter: s.openedByEmployee.name,
         time: new Date(),
         covers: s.covers,
-        lines: billLines(s.items),
-        subtotalCents: s.totals.subtotalCents,
+        lines: billLines(s.items, s.totals),
+        subtotalCents: s.totals.goodsSubtotalCents,
         discountCents: s.totals.discountCents,
-        plasticFee: s.totals.plasticFee,
+        plasticFee: s.totals.plasticFeeOnReceipt ? s.totals.plasticFee : null,
         totalCents: s.totals.totalCents,
         vat: s.totals.vat,
         sessionId,
@@ -405,10 +427,10 @@ export async function printReceipt(s: SessionDetail, row: typeof schema.fiscalDo
     waiter: s.payments[0]?.employee?.name ?? s.openedByEmployee.name,
     time: row.issuedAt ?? new Date(),
     covers: s.covers,
-    lines: billLines(s.items),
-    subtotalCents: s.totals.subtotalCents,
+    lines: billLines(s.items, s.totals),
+    subtotalCents: s.totals.goodsSubtotalCents,
     discountCents: s.totals.discountCents,
-    plasticFee: s.totals.plasticFee,
+    plasticFee: s.totals.plasticFeeOnReceipt ? s.totals.plasticFee : null,
     totalCents: s.totals.totalCents,
     vat: s.totals.vat,
     sessionId: s.id,

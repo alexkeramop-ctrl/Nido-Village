@@ -92,11 +92,11 @@ export function WrappSection({ status, settings, receipts }: { status: Status; s
               type="button"
               className="btn-secondary btn-sm"
               disabled={pending || !status.configured || !settings.receiptBookId}
-              title={settings.receiptBookId ? "Εκδίδει 1,00 € + εισφορά ενός πλαστικού ποτηριού (0,05 €) στο δοκιμαστικό περιβάλλον" : "Αποθήκευσε πρώτα βιβλίο 11.1"}
+              title={settings.receiptBookId ? "Εκδίδει 1,00 € στο δοκιμαστικό περιβάλλον (μέσα: εισφορά ενός πλαστικού ποτηριού 0,05 €)" : "Αποθήκευσε πρώτα βιβλίο 11.1"}
               onClick={() => run(() => testWrappReceiptAction(), { success: "Η δοκιμαστική απόδειξη εκδόθηκε", onSuccess: setTest })}
               data-testid="wrapp-test"
             >
-              Δοκιμαστική απόδειξη 1,05 €
+              Δοκιμαστική απόδειξη 1,00 €
             </button>
           )}
         </div>

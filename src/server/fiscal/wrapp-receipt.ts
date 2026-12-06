@@ -7,10 +7,11 @@
  *  - Τα σύνολα δεν υπολογίζονται από τη Wrapp: στέλνουμε net_total_amount, vat_total_amount, total_amount, payable_total_amount.
  *  - Ένας τρόπος πληρωμής ανά παραστατικό (payment_method_type: 0 μετρητά, 3 κάρτα, 7 IRIS).
  *  - Η έκπτωση του λογαριασμού μοιράζεται αναλογικά στις γραμμές (όπως και στην ανάλυση ΦΠΑ της εκτύπωσης).
- *  - Η εισφορά πλαστικών (ν. 4736/2020) μπαίνει ως ξεχωριστή «Γραμμή Τέλους με ΦΠΑ» (rec_type 2, κατηγορία τελών 16):
- *    το ποσό στην καθαρή αξία της γραμμής, ΦΠΑ 24%, χωρίς έκπτωση. Δεν στέλνεται ξανά ως fees_amount (θα μετρούσε διπλά).
+ *  - Η εισφορά πλαστικών (ν. 4736/2020) ΠΕΡΙΛΑΜΒΑΝΕΤΑΙ στην τιμή: αφαιρείται από τις γραμμές των ειδών και μπαίνει ως
+ *    ξεχωριστή «Γραμμή Τέλους με ΦΠΑ» (rec_type 2, κατηγορία τελών 16): το ποσό στην καθαρή αξία της γραμμής, ΦΠΑ 24%.
+ *    Το σύνολο δεν αλλάζει. Δεν στέλνεται ξανά ως fees_amount (θα μετρούσε διπλά).
  */
-import { PLASTIC_FEE, type PlasticFee } from "@/lib/plastic-fee";
+import { absorbPlasticFee, PLASTIC_FEE } from "@/lib/plastic-fee";
 
 /** Συντελεστές ΦΠΑ που δέχεται η Wrapp (ο 0 θέλει και κωδικό εξαίρεσης, που δεν χρησιμοποιούμε). */
 const ALLOWED_VAT = new Set([24, 13, 6, 17, 9, 4, 3]);
@@ -24,6 +25,9 @@ export type ReceiptLineIn = {
   /** Σύνολο γραμμής ΜΕ ΦΠΑ, πριν από την έκπτωση του λογαριασμού (με τις επιλογές). */
   grossCents: number;
   vatRatePct: number;
+  /** Εισφορά πλαστικών: τεμάχια και καθαρή εισφορά ανά τεμάχιο είδους (στιγμιότυπο της πώλησης). */
+  plasticPieces?: number | null;
+  plasticFeeCents?: number | null;
 };
 
 export type WrappMethod = "cash" | "card" | "iris";
@@ -49,8 +53,6 @@ export type ReceiptBuildInput = {
   notes?: string | null;
   /** Τιμολόγιο αντί για απόδειξη: τύπος, αγοραστής και email για το PDF. */
   invoice?: { type: InvoiceType; counterpart: WrappCounterpart; emails?: string[] } | null;
-  /** Εισφορά πλαστικών του λογαριασμού (χωριστή γραμμή τέλους). */
-  plasticFee?: PlasticFee | null;
 };
 
 export class ReceiptBuildError extends Error {}
@@ -142,14 +144,17 @@ export function buildWrappReceipt(input: ReceiptBuildInput): WrappInvoiceBody {
   const category = inv?.type === "2.1" ? "category1_3" : input.classificationCategory;
   const classificationType = inv ? "E3_561_001" : "E3_561_003";
   const live = input.lines.filter((l) => l.qty > 0);
+  // Η εισφορά πλαστικών βγαίνει από τις γραμμές των ειδών (το σύνολο μένει ίδιο) και γράφεται χωριστά.
+  const absorbed = absorbPlasticFee(live, input.discountCents);
+  const goods = live.map((l, i) => ({ ...l, grossCents: absorbed.goodsGross[i] }));
   const shares = allocateDiscount(
-    live.map((l) => l.grossCents),
+    goods.map((l) => l.grossCents),
     input.discountCents,
   );
   const lines: WrappInvoiceLine[] = [];
   let net = 0;
   let vat = 0;
-  live.forEach((l, i) => {
+  goods.forEach((l, i) => {
     const gross = l.grossCents - shares[i];
     if (gross <= 0) return; // δωρεάν γραμμή (π.χ. όλη έκπτωση): δεν μπαίνει στο παραστατικό
     const rate = Math.round(l.vatRatePct);
@@ -173,9 +178,8 @@ export function buildWrappReceipt(input: ReceiptBuildInput): WrappInvoiceBody {
     });
   });
   if (!lines.length) throw new ReceiptBuildError(inv ? "Το τιμολόγιο δεν έχει είδη με αξία." : "Η απόδειξη δεν έχει είδη με αξία.");
-  const fee = input.plasticFee;
-  if (fee && fee.netCents > 0) {
-    if (!(fee.pieces > 0) || fee.vatCents !== Math.round((fee.netCents * PLASTIC_FEE.vatPct) / 100)) throw new ReceiptBuildError("Λάθος υπολογισμός εισφοράς πλαστικών.");
+  const fee = absorbed.fee;
+  if (absorbed.onReceipt && fee.netCents > 0) {
     net += fee.netCents;
     vat += fee.vatCents;
     lines.push({

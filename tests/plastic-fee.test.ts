@@ -2,13 +2,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { seeded, employeeByName, productByName } from "./helpers";
-import { plasticFeeOf, normalizePlasticPieces } from "@/lib/plastic-fee";
+import { absorbPlasticFee, plasticFeeOf, normalizePlasticPieces } from "@/lib/plastic-fee";
 import { computeTotals, getSessionDetail } from "@/server/services/billing";
 import { buildWrappReceipt } from "@/server/fiscal/wrapp-receipt";
 import { receiptSourceOf } from "@/server/services/fiscal";
 import { listRegisters, openRegisterShift } from "@/server/services/registers";
 import { quickSale, type TillEmployee } from "@/server/services/till";
 import { receiptTicket } from "@/server/printing/templates";
+import { renderText } from "@/server/printing/ticket";
 import { applyCoffeePrices2026, applyPlasticToDrinks, getMenu, upsertProduct } from "@/server/services/catalog";
 
 const item = (unitPriceCents: number, qty: number, vatRatePct: number, plasticPieces = 0) => ({ qty, unitPriceCents, status: "sent", vatRatePct, modifiers: [], plasticPieces });
@@ -31,40 +32,60 @@ describe("εισφορά πλαστικών: υπολογισμός", () => {
     expect([normalizePlasticPieces("2"), normalizePlasticPieces(-1), normalizePlasticPieces(9), normalizePlasticPieces("x")]).toEqual([2, 0, 3, 0]);
   });
 
-  it("στα σύνολα: χωρίς έκπτωση, ΦΠΑ 24% ξεχωριστά από τον καφέ (13%)", () => {
+  it("μέσα στην τιμή: το πληρωτέο δεν αλλάζει, η εισφορά βγαίνει από τα είδη με ΦΠΑ 24%", () => {
     // 2 καφέδες 2,80 + κοκτέιλ 24% 9,00 · έκπτωση 1,00 · 2 ποτήρια.
     const t = computeTotals([item(280, 2, 13, 1), item(900, 1, 24)], 100, []);
     expect(t.subtotalCents).toBe(1460);
     expect(t.discountCents).toBe(100);
+    expect(t.totalCents).toBe(1360); // όσο λέει το μενού, μείον την έκπτωση
     expect(t.plasticFee).toEqual({ pieces: 2, netCents: 8, vatCents: 2, grossCents: 10 });
-    expect(t.totalCents).toBe(1460 - 100 + 10);
+    expect(t.plasticFeeOnReceipt).toBe(true);
+    expect(t.lineGoodsCents).toEqual([550, 900]);
+    expect(t.goodsSubtotalCents).toBe(1450);
     expect(t.vat.reduce((n, v) => n + v.grossCents, 0)).toBe(t.totalCents);
     for (const v of t.vat) expect(v.netCents + v.vatCents).toBe(v.grossCents);
-    // Μόνο καφέδες: η γραμμή 24% είναι μόνο η εισφορά.
+    // Ένας καφές 2,80: είδος 2,75 (ΦΠΑ 13%) + εισφορά 0,05 (0,04 + 0,01 ΦΠΑ 24%) = 2,80.
     const only = computeTotals([item(280, 1, 13, 1)], 0, []);
+    expect(only.totalCents).toBe(280);
+    expect(only.lineGoodsCents).toEqual([275]);
     expect(only.vat).toEqual([
-      { ratePct: 13, grossCents: 280, vatCents: 32, netCents: 248 },
+      { ratePct: 13, grossCents: 275, vatCents: 32, netCents: 243 },
       { ratePct: 24, grossCents: 5, vatCents: 1, netCents: 4 },
     ]);
-    expect(only.totalCents).toBe(285);
+  });
+
+  it("δώρο κάρτας με πλαστικό: η εισφορά του βγαίνει από τα άλλα είδη· σκέτο δώρο ή 100% έκπτωση: δεν γράφεται", () => {
+    const mixed = absorbPlasticFee(
+      [
+        { qty: 2, grossCents: 560, plasticPieces: 1 },
+        { qty: 1, grossCents: 300, plasticPieces: 0 },
+        { qty: 1, grossCents: 0, plasticPieces: 1 },
+      ],
+      0,
+    );
+    expect(mixed.fee).toEqual({ pieces: 3, netCents: 12, vatCents: 3, grossCents: 15 });
+    expect(mixed.onReceipt).toBe(true);
+    expect(mixed.goodsGross).toEqual([545, 300, 0]);
+    const gift = computeTotals([item(0, 1, 13, 1)], 0, []);
+    expect([gift.totalCents, gift.plasticFeeOnReceipt, gift.plasticFee.pieces, gift.vat.map((v) => v.ratePct)]).toEqual([0, false, 1, [13]]);
+    const comp = computeTotals([item(280, 1, 13, 1)], 280, []);
+    expect([comp.totalCents, comp.plasticFeeOnReceipt, comp.lineGoodsCents]).toEqual([0, false, [280]]);
   });
 });
 
 describe("εισφορά πλαστικών: απόδειξη Wrapp", () => {
   const base = { billingBookId: "book", externalId: "ext-1", classificationCategory: "category1_1" as const };
 
-  it("ξεχωριστή «Γραμμή Τέλους με ΦΠΑ» (rec_type 2, κατηγορία τελών 16), χωρίς έκπτωση, στα σύνολα", () => {
-    const fee = plasticFeeOf([{ qty: 2, plasticPieces: 1 }]);
+  it("ξεχωριστή «Γραμμή Τέλους με ΦΠΑ» (rec_type 2, κατηγορία τελών 16) μέσα στο ίδιο σύνολο", () => {
     const body = buildWrappReceipt({
       ...base,
-      lines: [{ name: "Freddo Espresso", qty: 2, grossCents: 560, vatRatePct: 13 }],
+      lines: [{ name: "Freddo Espresso", qty: 2, grossCents: 560, vatRatePct: 13, plasticPieces: 1, plasticFeeCents: 4 }],
       discountCents: 60,
-      plasticFee: fee,
-      payments: [{ method: "cash", amountCents: 560 - 60 + 10 }],
+      payments: [{ method: "cash", amountCents: 500 }],
     });
     expect(body.invoice_lines).toHaveLength(2);
     const [coffee, line] = body.invoice_lines;
-    expect(coffee.subtotal).toBe(5);
+    expect(coffee.subtotal).toBe(4.9); // 5,60 − 0,10 εισφορά − 0,60 έκπτωση
     expect(line).toMatchObject({
       name: "Εισφορά προστασίας περιβάλλοντος πλαστικών (ν.4736/2020)",
       quantity: 2,
@@ -78,20 +99,19 @@ describe("εισφορά πλαστικών: απόδειξη Wrapp", () => {
       classification_category: "category1_95",
       classification_type: "_",
     });
-    expect(body.total_amount).toBe(5.1);
-    expect(body.payable_total_amount).toBe(5.1);
-    expect(Math.round((body.net_total_amount + body.vat_total_amount) * 100)).toBe(510);
+    expect(body.total_amount).toBe(5);
+    expect(body.payable_total_amount).toBe(5);
+    expect(Math.round((body.net_total_amount + body.vat_total_amount) * 100)).toBe(500);
     expect(body).not.toHaveProperty("fees_amount"); // το ποσό είναι ήδη στην καθαρή αξία της γραμμής
   });
 
-  it("οι πληρωμές πρέπει να καλύπτουν και την εισφορά", () => {
+  it("οι πληρωμές ισούνται με την τιμή του μενού (η εισφορά δεν προστίθεται)", () => {
     expect(() =>
       buildWrappReceipt({
         ...base,
-        lines: [{ name: "Freddo Espresso", qty: 1, grossCents: 280, vatRatePct: 13 }],
+        lines: [{ name: "Freddo Espresso", qty: 1, grossCents: 280, vatRatePct: 13, plasticPieces: 1 }],
         discountCents: 0,
-        plasticFee: plasticFeeOf([{ qty: 1, plasticPieces: 1 }]),
-        payments: [{ method: "cash", amountCents: 280 }],
+        payments: [{ method: "cash", amountCents: 285 }],
       }),
     ).toThrow(/δεν ισούνται/);
   });
@@ -116,29 +136,33 @@ describe("εισφορά πλαστικών: πώληση στο ταμείο", 
     await upsertProduct({ id: freddo.id, categoryId: freddo.categoryId, name: freddo.name, priceCents: 300, vatRateId: freddo.vatRateId, plasticPieces: 1 });
   });
 
-  it("το μενού δίνει τα τεμάχια στο ταμείο· το σύνολο που βλέπει ο ταμίας περιλαμβάνει την εισφορά", async () => {
+  it("το μενού δίνει τα τεμάχια στο ταμείο· ο πελάτης πληρώνει την τιμή του μενού, η εισφορά είναι μέσα", async () => {
     const menu = await getMenu();
     const p = menu.flatMap((c) => c.products).find((x) => x.id === freddo.id)!;
     expect(p.plasticPieces).toBe(1);
-    // 2 freddo (3,00) + 1 cola (2,50) = 8,50 + εισφορά 2 ποτηριών 0,10 = 8,60
+    // 2 freddo (3,00) + 1 cola (2,50) = 8,50 (μέσα: εισφορά 2 ποτηριών 0,10)
     const lines = [
       { productId: freddo.id, qty: 2, modifierIds: [] },
       { productId: cola.id, qty: 1 },
     ];
-    await expect(quickSale({ cashSessionId: shift, clientRef: ref(), lines, tender: { cashCents: 850, cardCents: 0 }, expectedTotalCents: 850 }, cashier)).rejects.toThrow(/8,60/);
-    const res = await quickSale({ cashSessionId: shift, clientRef: ref(), lines, tender: { cashCents: 860, cardCents: 0 }, expectedTotalCents: 860 }, cashier);
-    expect(res.totalCents).toBe(860);
+    await expect(quickSale({ cashSessionId: shift, clientRef: ref(), lines, tender: { cashCents: 860, cardCents: 0 }, expectedTotalCents: 860 }, cashier)).rejects.toThrow(/8,50/);
+    const res = await quickSale({ cashSessionId: shift, clientRef: ref(), lines, tender: { cashCents: 850, cardCents: 0 }, expectedTotalCents: 850 }, cashier);
+    expect(res.totalCents).toBe(850);
 
     const d = (await getSessionDetail(res.sessionId))!;
     const fi = d.items.find((i) => i.productId === freddo.id)!;
     expect([fi.plasticPieces, fi.plasticFeeCents]).toEqual([1, 4]);
     expect(d.items.find((i) => i.productId === cola.id)!.plasticPieces).toBe(0);
     expect(d.totals.plasticFee).toEqual({ pieces: 2, netCents: 8, vatCents: 2, grossCents: 10 });
+    expect(d.totals.plasticFeeOnReceipt).toBe(true);
     expect(d.totals.dueCents).toBe(0);
 
-    // Η απόδειξη της Wrapp παίρνει την ίδια εισφορά από την πώληση.
+    // Η απόδειξη της Wrapp παίρνει τα τεμάχια από την πώληση και βγάζει το ίδιο σύνολο.
     const src = await receiptSourceOf(res.sessionId);
-    expect(src.plasticFee).toEqual(d.totals.plasticFee);
+    expect(src.lines.find((l) => l.name.startsWith("Freddo"))).toMatchObject({ plasticPieces: 1, plasticFeeCents: 4 });
+    const body = buildWrappReceipt({ ...src, billingBookId: "b", externalId: "x", classificationCategory: "category1_1" });
+    expect(body.total_amount).toBe(8.5);
+    expect(body.invoice_lines.at(-1)).toMatchObject({ rec_type: 2, fees_category: 16, quantity: 2, subtotal: 0.1 });
 
     // Τυπωμένη απόδειξη: διακριτή γραμμή εισφοράς.
     const doc = receiptTicket({
@@ -148,25 +172,28 @@ describe("εισφορά πλαστικών: πώληση στο ταμείο", 
       waiter: "Νίκος",
       time: new Date(),
       covers: 0,
-      lines: d.items.map((i) => ({ qty: i.qty, name: i.nameSnapshot, modifiers: [], lineTotalCents: i.unitPriceCents * i.qty })),
-      subtotalCents: d.totals.subtotalCents,
+      lines: d.items.map((i, k) => ({ qty: i.qty, name: i.nameSnapshot, modifiers: [], lineTotalCents: d.totals.lineGoodsCents[k] })),
+      subtotalCents: d.totals.goodsSubtotalCents,
       discountCents: 0,
       plasticFee: d.totals.plasticFee,
       totalCents: d.totals.totalCents,
       vat: d.totals.vat,
       sessionId: d.id,
       fiscal: { providerName: "Wrapp" },
-      payments: [{ method: "cash", amountCents: 860 }],
+      payments: [{ method: "cash", amountCents: 850 }],
     });
-    const text = JSON.stringify(doc);
+    const text = renderText(doc, 42);
     expect(text).toContain("Εισφορά πλαστικών (2 τεμ.)");
     expect(text).toContain("ν.4736/2020: 2 x 0,04 € + ΦΠΑ 24%");
+    expect(text).toMatch(/2 x Freddo Espresso\s+5,90 €/);
+    expect(text).toMatch(/Υποσύνολο\s+8,40 €/);
   });
 
   it("αλλαγή στο μενού δεν αλλάζει παλιούς λογαριασμούς (στιγμιότυπο)", async () => {
-    const res = await quickSale({ cashSessionId: shift, clientRef: ref(), lines: [{ productId: freddo.id, qty: 1 }], tender: { cashCents: 305, cardCents: 0 }, expectedTotalCents: 305 }, cashier);
+    const res = await quickSale({ cashSessionId: shift, clientRef: ref(), lines: [{ productId: freddo.id, qty: 1 }], tender: { cashCents: 300, cardCents: 0 }, expectedTotalCents: 300 }, cashier);
     await upsertProduct({ id: freddo.id, categoryId: freddo.categoryId, name: freddo.name, priceCents: 300, vatRateId: freddo.vatRateId, plasticPieces: 2 });
-    expect((await getSessionDetail(res.sessionId))!.totals.totalCents).toBe(305);
+    const t = (await getSessionDetail(res.sessionId))!.totals;
+    expect([t.totalCents, t.plasticFee.pieces, t.lineGoodsCents]).toEqual([300, 1, [295]]);
     await upsertProduct({ id: freddo.id, categoryId: freddo.categoryId, name: freddo.name, priceCents: 300, vatRateId: freddo.vatRateId, plasticPieces: 1 });
   });
 });

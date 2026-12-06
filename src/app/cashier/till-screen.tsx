@@ -226,9 +226,10 @@ export function TillScreen({
       : null;
   const rewardCents = rewardIdx !== null ? lineTotal({ ...cart[rewardIdx], qty: 1 }) : 0;
   const discountCents = discount && rewardIdx === null ? Math.min(discount.cents, subtotal) : 0;
-  // Εισφορά πλαστικών (ν. 4736/2020): χωριστή γραμμή, χωρίς έκπτωση· ίδιος υπολογισμός με τον server.
-  const plasticFee = cartPlasticFee(cart);
-  const total = subtotal - discountCents - rewardCents + plasticFee.grossCents;
+  const total = subtotal - discountCents - rewardCents;
+  // Εισφορά πλαστικών (ν. 4736/2020): ΜΕΣΑ στην τιμή· φαίνεται ενημερωτικά (στην απόδειξη γράφεται χωριστά).
+  const fee = cartPlasticFee(cart);
+  const plasticFee = fee.grossCents > 0 && fee.grossCents <= total ? fee : null;
 
   // Άδειασε το καλάθι (π.χ. αφαίρεση γραμμής-γραμμής): ο επόμενος πελάτης ξεκινά καθαρά, χωρίς έκπτωση/βομβητή/όνομα.
   const [prevCount, setPrevCount] = useState(cart.length);
@@ -597,9 +598,9 @@ export function TillScreen({
                       </div>
                     </>
                   )}
-                  {plasticFee.grossCents > 0 && (
-                    <div className="flex justify-between text-ink-2">
-                      <span>♻ Εισφορά πλαστικών · {plasticFee.pieces} τεμ.</span>
+                  {plasticFee && (
+                    <div className="flex justify-between text-xs text-ink-3">
+                      <span>♻ Περιλαμβάνει εισφορά πλαστικών · {plasticFee.pieces} τεμ.</span>
                       <Money cents={plasticFee.grossCents} />
                     </div>
                   )}
@@ -796,10 +797,10 @@ export function TillScreen({
                 {redeem && rewardIdx === null && cart.length > 0 && customer && (
                   <p className="text-xs text-warn">Δεν υπάρχει στο καλάθι είδος για δώρο (έως {formatEuro(customer.rewardMaxCents)}, από τις κατηγορίες του δώρου).</p>
                 )}
-                {plasticFee.grossCents > 0 && (
-                  <div className="flex items-center justify-between text-sm text-ink-2" data-testid="cart-plastic-fee" title="Εισφορά προστασίας περιβάλλοντος πλαστικών, ν. 4736/2020: 0,04 € ανά τεμάχιο + ΦΠΑ 24%">
+                {plasticFee && (
+                  <div className="flex items-center justify-between text-xs text-ink-3" data-testid="cart-plastic-fee" title="Εισφορά προστασίας περιβάλλοντος πλαστικών, ν. 4736/2020: 0,04 € ανά τεμάχιο + ΦΠΑ 24%. Περιλαμβάνεται στην τιμή και γράφεται χωριστά στην απόδειξη.">
                     <span>
-                      ♻ Εισφορά πλαστικών · <span className="num">{plasticFee.pieces}</span> τεμ.
+                      ♻ Περιλαμβάνει εισφορά πλαστικών · <span className="num">{plasticFee.pieces}</span> τεμ.
                     </span>
                     <Money cents={plasticFee.grossCents} />
                   </div>
