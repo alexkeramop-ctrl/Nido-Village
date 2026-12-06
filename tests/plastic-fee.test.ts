@@ -10,7 +10,7 @@ import { listRegisters, openRegisterShift } from "@/server/services/registers";
 import { quickSale, type TillEmployee } from "@/server/services/till";
 import { receiptTicket } from "@/server/printing/templates";
 import { renderText } from "@/server/printing/ticket";
-import { applyCoffeePrices2026, applyPlasticToDrinks, getMenu, upsertProduct } from "@/server/services/catalog";
+import { applyCoffeePrices2026, applyPlasticToAllDrinks, applyPlasticToDrinks, getMenu, isDrinksCategory, upsertProduct } from "@/server/services/catalog";
 
 const item = (unitPriceCents: number, qty: number, vatRatePct: number, plasticPieces = 0) => ({ qty, unitPriceCents, status: "sent", vatRatePct, modifiers: [], plasticPieces });
 
@@ -231,5 +231,16 @@ describe("αλλαγές μίας φοράς για το live", () => {
     const db = await getDb();
     expect((await db.query.products.findMany({ where: and(eq(schema.products.name, "Freddo Espresso")) }))[0].plasticPieces).toBe(1);
     expect((await applyPlasticToDrinks()).products).toEqual([]);
+  });
+
+  it("μετά: ένα πλαστικό ποτήρι σε ΟΛΑ τα ποτά (αναψυκτικά, νερά, μπύρες, ποτά, smoothies), όχι σε φαγητά/παγωτά", async () => {
+    for (const n of ["Καφέδες", "Ροφήματα", "Αναψυκτικά & Τσάι", "Αναψυκτικά", "Μπύρες", "Ποτά", "Cocktail", "Smoothies", "Χυμοί", "Κρασιά"]) expect([n, isDrinksCategory(n)]).toEqual([n, true]);
+    for (const n of ["Πίτσες", "Πίτσα", "Burgers", "Brunch", "Παγωτά", "Σαλάτες", "Club Sandwich", "Hot dog"]) expect([n, isDrinksCategory(n)]).toEqual([n, false]);
+    const r = await applyPlasticToAllDrinks();
+    const pieces = async (name: string) => (await productByName(name)).plasticPieces;
+    for (const n of ["Coca-Cola 330ml", "Νερό 500ml", "Φράουλα & Μπανάνα", "Βότκα (ποτό)", "Gin Tonic"]) expect([n, await pieces(n)]).toEqual([n, 1]);
+    for (const n of ["Classic Burger", "Μαργαρίτα", "Παγωτό 1 μπάλα"]) expect([n, await pieces(n)]).toEqual([n, 0]);
+    expect(r.products).not.toContain("Cappuccino"); // είχε ήδη ρύθμιση
+    expect((await applyPlasticToAllDrinks()).products).toEqual([]);
   });
 });

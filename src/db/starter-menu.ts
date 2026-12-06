@@ -31,19 +31,19 @@ export const STARTER_MENU: MenuGroup[] = [
     items: [["Σοκολάτα ζεστή", 400], ["Σοκολάτα κρύα", 400], ["Τσάι ζεστό", 300], ["Χαμομήλι", 300], ["Φρέσκος χυμός πορτοκάλι", 450], ["Γάλα", 200]],
   },
   {
-    category: "Αναψυκτικά & Τσάι", color: "#1d4ed8", station: "bar", vat: 13,
+    category: "Αναψυκτικά & Τσάι", color: "#1d4ed8", station: "bar", vat: 13, plastic: 1,
     items: [["Coca-Cola 330ml", 300], ["Coca-Cola Zero 330ml", 300], ["Fanta πορτοκαλάδα 330ml", 300], ["Fanta λεμονάδα 330ml", 300], ["Sprite 330ml", 300], ["Σόδα 330ml", 250], ["Ice Tea ροδάκινο", 300], ["Ice Tea λεμόνι", 300], ["Χυμός (κουτί)", 250], ["Νερό 500ml", 50], ["Νερό 1lt", 100], ["Ανθρακούχο νερό", 250]],
   },
   {
-    category: "Μπύρες", color: "#ca8a04", station: "bar", vat: 24,
+    category: "Μπύρες", color: "#ca8a04", station: "bar", vat: 24, plastic: 1,
     items: [["Μπύρα βαρέλι 300ml", 400], ["Μπύρα βαρέλι 500ml", 500], ["Μπύρα φιάλη 330ml", 450], ["Μπύρα χωρίς αλκοόλ", 400], ["Radler", 450]],
   },
   {
-    category: "Ποτά", color: "#6d28d9", station: "bar", vat: 24,
+    category: "Ποτά", color: "#6d28d9", station: "bar", vat: 24, plastic: 1,
     items: [["Βότκα", 700], ["Τζιν", 700], ["Ρούμι", 700], ["Ουίσκι", 700], ["Ουίσκι premium", 900], ["Τεκίλα", 700], ["Κρασί ποτήρι (λευκό)", 500], ["Κρασί ποτήρι (κόκκινο)", 500], ["Κρασί ποτήρι (ροζέ)", 500], ["Ούζο / Τσίπουρο 200ml", 800], ["Σφηνάκι", 300]],
   },
   {
-    category: "Cocktail", color: "#db2777", station: "bar", vat: 24,
+    category: "Cocktail", color: "#db2777", station: "bar", vat: 24, plastic: 1,
     items: [["Mojito", 900], ["Aperol Spritz", 900], ["Margarita", 900], ["Daiquiri φράουλα", 900], ["Piña Colada", 900], ["Cosmopolitan", 900], ["Gin Tonic", 800], ["Negroni", 900], ["Paloma", 900], ["Mocktail (χωρίς αλκοόλ)", 700]],
   },
 ];

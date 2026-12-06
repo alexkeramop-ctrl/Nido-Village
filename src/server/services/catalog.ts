@@ -478,8 +478,14 @@ export const COFFEE_PRICES_2026_12: Record<string, number> = {
   Americano: 280,
 };
 
-/** Κατηγορίες καφέδων/ροφημάτων για την εισφορά πλαστικών (όχι «Αναψυκτικά & Τσάι»: κουτάκια και μπουκάλια). */
+/** Κατηγορίες καφέδων/ροφημάτων (πρώτη ρύθμιση εισφοράς πλαστικών). */
 const isCupCategory = (name: string) => /καφ|ροφημ|coffee/.test(plain(name));
+/**
+ * ΟΛΕΣ οι κατηγορίες ποτών (σερβίρονται όλα σε πλαστικό ποτήρι): καφέδες, ροφήματα, αναψυκτικά, χυμοί, νερά, μπύρες, ποτά,
+ * κρασί, cocktail, smoothies. Όχι φαγητά/παγωτά.
+ */
+export const isDrinksCategory = (name: string) =>
+  /καφ|ροφημ|αναψυκτ|τσαι|χυμ|νερ|μπυρ|κρασ|cocktail|κοκτειλ|smoothie|milkshake|drink|beverage|coffee|(^|[^\p{L}])ποτ(α|ο)($|[^\p{L}])/u.test(plain(name));
 
 /** Τρέχει μια αλλαγή δεδομένων ΜΙΑ φορά: σημάδι στις ρυθμίσεις (insert-on-conflict, ώστε δύο συσκευές να μην την τρέξουν μαζί). */
 async function once(key: string, fn: () => Promise<Record<string, unknown> | void>) {
@@ -525,12 +531,25 @@ export async function applyPlasticToDrinks(): Promise<{ products: string[] }> {
   return { products: pick.map((p) => p.name) };
 }
 
+/** Ένα πλαστικό ποτήρι σε ΟΛΑ τα ποτά (όσα δεν έχουν ήδη ρύθμιση). */
+export async function applyPlasticToAllDrinks(): Promise<{ products: string[] }> {
+  const db = await getDb();
+  const rows = await db.query.products.findMany({ where: eq(schema.products.active, true), with: { category: true } });
+  const pick = rows.filter((p) => p.plasticPieces === 0 && (isDrinksCategory(p.category.name) || drinkKind(p.name) !== null));
+  if (pick.length) {
+    await db.update(schema.products).set({ plasticPieces: 1 }).where(inArray(schema.products.id, pick.map((p) => p.id)));
+    await audit(db, null, "plastic_fee.setup", "product", null, { products: pick.map((p) => p.name), pieces: 1, scope: "all_drinks" });
+    emit({ type: "catalog.changed" });
+  }
+  return { products: pick.map((p) => p.name) };
+}
+
 let catalogPrepared = false;
 /**
  * Στο πρώτο άνοιγμα του μενού μετά από αναβάθμιση, μία φορά ανά εγκατάσταση:
  *  - ζάχαρη & γάλα στους καφέδες,
  *  - οι τιμές καφέδων του Δεκ. 2026,
- *  - ένα πλαστικό ποτήρι (εισφορά ν. 4736/2020) στους καφέδες και τα ροφήματα.
+ *  - ένα πλαστικό ποτήρι (εισφορά ν. 4736/2020, μέσα στην τιμή) σε όλα τα ποτά.
  * Ό,τι αλλάξει μετά ο υπεύθυνος στο Μενού δεν ξαναγράφεται.
  */
 export async function ensureDrinkOptionsInstalled(): Promise<void> {
@@ -540,5 +559,6 @@ export async function ensureDrinkOptionsInstalled(): Promise<void> {
   });
   await once("patch_coffee_prices_2026_12", async () => ({ changed: (await applyCoffeePrices2026()).changed.length }));
   await once("patch_plastic_drinks_v1", async () => ({ products: (await applyPlasticToDrinks()).products.length }));
+  await once("patch_plastic_all_drinks_v2", async () => ({ products: (await applyPlasticToAllDrinks()).products.length }));
   catalogPrepared = true;
 }
