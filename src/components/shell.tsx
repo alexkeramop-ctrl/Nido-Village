@@ -18,7 +18,7 @@ export function Shell({ user, children, active, dark = false, title, logoutInHea
   const links = NAV.filter((n) => n.roles.includes(user.role));
   return (
     <div className={`min-h-full flex-1 flex flex-col ${dark ? "bg-dark text-white" : ""}`}>
-      <header className="sticky top-0 z-40 border-b border-line bg-white/60 backdrop-blur-xl print:hidden">
+      <header className="sticky top-0 z-40 border-b border-[rgba(168,130,61,0.22)] bg-white/55 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_4px_24px_rgba(22,40,32,0.06)] print:hidden">
         <div className="flex items-center gap-2 px-3 h-12">
           <Link href="/" className="mr-2 flex items-center" aria-label="Αρχική">
             <Mark height={30} />
@@ -31,7 +31,7 @@ export function Shell({ user, children, active, dark = false, title, logoutInHea
                 key={l.href}
                 href={l.href}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${
-                  active === l.href ? (dark ? "bg-dark-3 text-white" : "bg-brand-soft text-brand-2") : dark ? "text-slate-300 hover:bg-dark-3" : "text-ink-2 hover:bg-surface-3"
+                  active === l.href ? (dark ? "bg-dark-3 text-white" : "nav-active") : dark ? "text-slate-300 hover:bg-dark-3" : "text-ink-2 hover:bg-surface-3"
                 }`}
               >
                 {l.label}

@@ -112,7 +112,7 @@ export function PayPanel({
           <>
             <div className={`grid ${modes.length > 3 ? "grid-cols-4" : "grid-cols-3"} gap-1.5`} role="group" aria-label="Τρόπος πληρωμής">
               {modes.map((m) => (
-                <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => pick(m.key)} disabled={pending} className={`${mode === m.key ? "btn-primary" : "btn-secondary"} px-1! text-[15px]!`}>
+                <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => pick(m.key)} disabled={pending} className={`${mode === m.key ? "btn-primary" : "btn-secondary"} px-1! ${modes.length > 3 ? "text-[13px]!" : "text-[15px]!"}`}>
                   {m.label}
                 </button>
               ))}

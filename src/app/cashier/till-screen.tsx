@@ -548,7 +548,7 @@ export function TillScreen({
         {sheetOpen && <div className="lg:hidden fixed inset-0 z-40 bg-black/50" onClick={() => !pending && setSheetOpen(false)} aria-hidden />}
         <aside
           aria-label="Καλάθι"
-          className={`fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] rounded-t-2xl bg-[#f7f7f2] shadow-[0_-20px_60px_rgba(31,42,34,0.3)] flex flex-col transition-transform duration-200 ${
+          className={`fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] rounded-t-2xl bg-cream shadow-[0_-20px_60px_rgba(31,42,34,0.3)] flex flex-col transition-transform duration-200 ${
             sheetOpen ? "translate-y-0" : "translate-y-full invisible"
           } lg:static lg:z-auto lg:max-h-none lg:min-h-0 lg:translate-y-0 lg:visible lg:rounded-none lg:border-l lg:border-line lg:shadow-none lg:bg-white/45`}
         >
@@ -980,7 +980,7 @@ function CategoryButton({ label, color, active, onClick }: { label: string; colo
       aria-pressed={active}
       onClick={onClick}
       className={`shrink-0 w-full rounded-xl border px-1.5 py-2.5 lg:px-2 lg:py-3 text-[12px] lg:text-[13px] font-semibold text-left flex items-center gap-1.5 lg:gap-2 transition min-h-12 ${
-        active ? "bg-ink text-white border-ink" : "bg-white/70 text-ink-2 border-line hover:bg-white"
+        active ? "nav-active border-transparent" : "bg-white/65 text-ink-2 border-white/80 hover:bg-white backdrop-blur-md"
       }`}
     >
       <span aria-hidden className="w-1.5 self-stretch min-h-4 rounded-full shrink-0" style={{ backgroundColor: color }} />

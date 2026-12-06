@@ -63,7 +63,7 @@ export async function HygieneScreen({ user, sp, base }: { user: SessionUser; sp:
               key={x.key}
               href={x.key === "today" ? base : `${base}?t=${x.key}`}
               aria-current={x.key === tab ? "page" : undefined}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${x.key === tab ? "bg-brand text-white" : "bg-white/70 border border-line text-ink-2 hover:bg-surface-3"}`}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${x.key === tab ? "nav-active" : "bg-white/60 border border-white/80 text-ink-2 hover:bg-white backdrop-blur-md"}`}
               data-testid={`hyg-tab-${x.key}`}
             >
               {x.label}

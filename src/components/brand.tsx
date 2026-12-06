@@ -15,7 +15,7 @@ export function Mark({ className = "", height = 32, tone = "color" }: { classNam
 /** Κάρτα λογότυπου για σκούρα φόντα (login, συνεταίροι). */
 export function LogoCard({ subtitle }: { subtitle?: string }) {
   return (
-    <div className="mx-auto w-fit rounded-3xl bg-[#f3f1ec] px-6 pt-4 pb-3 shadow-2xl">
+    <div className="mx-auto w-fit rounded-3xl bg-[#f6f2e9] px-6 pt-4 pb-3 shadow-2xl ring-1 ring-[rgba(214,180,110,0.45)]">
       <Logo width={210} />
       {subtitle && <div className="text-center text-[11px] tracking-[0.25em] uppercase text-[#5d6253] mt-1">{subtitle}</div>}
     </div>

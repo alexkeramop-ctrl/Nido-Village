@@ -101,7 +101,7 @@ export function AdminNav({ role, userName }: { role: string; userName: string })
       onClick={onNavigate}
       aria-current={isActive(l.href) ? "page" : undefined}
       className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
-        isActive(l.href) ? "bg-brand text-white shadow-sm" : "text-ink-2 hover:bg-white/70"
+        isActive(l.href) ? "nav-active" : "text-ink-2 hover:bg-white/70"
       } ${compact ? "justify-center px-0" : ""}`}
     >
       <span aria-hidden className="text-base leading-none">
@@ -140,7 +140,7 @@ export function AdminNav({ role, userName }: { role: string; userName: string })
         createPortal(
           <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Μενού διαχείρισης">
             <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setDrawer(false)} />
-            <div className="nav-drawer absolute inset-y-0 left-0 flex w-[84%] max-w-xs flex-col bg-[#f6f5ef] shadow-2xl">
+            <div className="nav-drawer absolute inset-y-0 left-0 flex w-[84%] max-w-xs flex-col bg-cream shadow-2xl">
               <div className="flex items-center justify-between border-b border-line px-4 py-3">
                 <span className="text-base font-semibold">Διαχείριση</span>
                 <button type="button" onClick={() => setDrawer(false)} aria-label="Κλείσιμο μενού" className="rounded-lg px-2 py-1 text-lg text-ink-2 hover:bg-white">
