@@ -212,7 +212,7 @@ export async function seedDemo(db: Db): Promise<boolean> {
   const link = (names: string[], groupId: number, sort = 0) => names.map((n) => ({ productId: prod(n), groupId, sort }));
   await db.insert(schema.productModifierGroups).values([
     ...link(["Espresso", "Espresso διπλός", "Cappuccino", "Freddo Espresso", "Freddo Cappuccino", "Ελληνικός", "Φραπέ", "Latte"], gSugar.id, 0),
-    ...link(["Cappuccino", "Freddo Cappuccino", "Φραπέ", "Latte", "Ζεστή σοκολάτα"], gMilk.id, 1),
+    ...link(["Espresso", "Espresso διπλός", "Freddo Espresso", "Cappuccino", "Freddo Cappuccino", "Φραπέ", "Latte", "Ζεστή σοκολάτα"], gMilk.id, 1),
     ...link(["Παγωτό 1 μπάλα", "Παγωτό 2 μπάλες", "Παγωτό 3 μπάλες"], gFlavor.id, 0),
     ...link(["Classic Burger", "Cheeseburger", "Bacon Burger", "Chicken Burger", "Kids Burger"], gBurger.id, 0),
     ...link(["Μαργαρίτα", "Special", "Πεπερόνι", "4 Τυριά", "Kids Πίτσα"], gPizza.id, 0),
@@ -363,6 +363,8 @@ export async function seedDemo(db: Db): Promise<boolean> {
     ...M("Πιπεριές", [["Πιπεριές", 30]]),
   ]);
 
+  // Το demo έχει ήδη ζάχαρη & γάλα στους καφέδες: δεν τρέχει η αυτόματη πρώτη ρύθμιση.
+  await db.insert(schema.settings).values({ key: "drink_options_installed", value: { seed: true } });
   await db.insert(schema.settings).values({
     key: "venue",
     value: { venueName: "Nido Village", vatNumber: "", taxOffice: "", address: "Βασιλικά Θέρμης, 57006", phone: "694 627 3127", courses: 1 },

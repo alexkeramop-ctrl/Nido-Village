@@ -130,10 +130,10 @@ export function CostingView({ data }: { data: Data }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="font-semibold text-ink">Τιμές αγοράς:</span>
           <span className="inline-flex rounded-lg border border-line overflow-hidden text-sm" role="group" aria-label="Βάση τιμής αγοράς">
-            <Link href={basisHref("last")} className={`px-3 py-1 ${data.basis === "last" ? "bg-brand text-white" : "bg-surface-2 text-ink-2"}`} aria-current={data.basis === "last" ? "page" : undefined}>
+            <Link href={basisHref("last")} className={`px-3 py-1 ${data.basis === "last" ? "bg-brand text-on-brand" : "bg-surface-2 text-ink-2"}`} aria-current={data.basis === "last" ? "page" : undefined}>
               Τελευταία τιμή τιμολογίου
             </Link>
-            <Link href={basisHref("average")} className={`px-3 py-1 border-l border-line ${data.basis === "average" ? "bg-brand text-white" : "bg-surface-2 text-ink-2"}`} aria-current={data.basis === "average" ? "page" : undefined}>
+            <Link href={basisHref("average")} className={`px-3 py-1 border-l border-line ${data.basis === "average" ? "bg-brand text-on-brand" : "bg-surface-2 text-ink-2"}`} aria-current={data.basis === "average" ? "page" : undefined}>
               Μέσο κόστος αποθήκης
             </Link>
           </span>
@@ -156,7 +156,7 @@ export function CostingView({ data }: { data: Data }) {
                   type="button"
                   onClick={() => setKind(k)}
                   aria-pressed={kind === k}
-                  className={`px-3 py-1 ${k !== "all" ? "border-l border-line" : ""} ${kind === k ? "bg-brand text-white" : "bg-surface-2 text-ink-2"}`}
+                  className={`px-3 py-1 ${k !== "all" ? "border-l border-line" : ""} ${kind === k ? "bg-brand text-on-brand" : "bg-surface-2 text-ink-2"}`}
                 >
                   {k === "all" ? "Όλα" : KIND_LABEL[k]}
                 </button>

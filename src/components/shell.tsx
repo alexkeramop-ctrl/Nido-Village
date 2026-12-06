@@ -18,19 +18,19 @@ export function Shell({ user, children, active, dark = false, title, logoutInHea
   const links = NAV.filter((n) => n.roles.includes(user.role));
   return (
     <div className={`min-h-full flex-1 flex flex-col ${dark ? "bg-dark text-white" : ""}`}>
-      <header className="sticky top-0 z-40 border-b border-[rgba(168,130,61,0.22)] bg-white/55 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_4px_24px_rgba(22,40,32,0.06)] print:hidden">
+      <header className="sticky top-0 z-40 border-b border-[rgba(168,130,61,0.22)] bg-glass backdrop-blur-2xl backdrop-saturate-150 shadow-[0_4px_24px_rgba(22,40,32,0.06)] print:hidden">
         <div className="flex items-center gap-2 px-3 h-12">
           <Link href="/" className="mr-2 flex items-center" aria-label="Αρχική">
-            <Mark height={30} />
+            <Mark height={30} tone="light" />
           </Link>
           {/* Στο κινητό ο τίτλος κρύβεται: το ενεργό κουμπί του μενού δείχνει ήδη πού βρίσκεσαι. */}
           {title && <span className={`hidden sm:inline font-semibold whitespace-nowrap ${dark ? "text-slate-200" : "text-ink"}`}>{title}</span>}
-          <nav aria-label="Κύριο μενού" className="flex gap-1 ml-auto overflow-x-auto min-w-0">
+          <nav aria-label="Κύριο μενού" className={`ml-auto ${dark ? "flex gap-1 overflow-x-auto min-w-0" : "nav-pill"}`}>
             {links.map((l) => (
               <Link
                 key={l.href}
                 href={l.href}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition ${
                   active === l.href ? (dark ? "bg-dark-3 text-white" : "nav-active") : dark ? "text-slate-300 hover:bg-dark-3" : "text-ink-2 hover:bg-surface-3"
                 }`}
               >
@@ -40,7 +40,7 @@ export function Shell({ user, children, active, dark = false, title, logoutInHea
           </nav>
           {logoutInHeader ? (
             <form action={logoutAction} className="ml-1">
-              <button className={`text-sm px-2 py-1.5 rounded-lg whitespace-nowrap ${dark ? "text-slate-300 hover:bg-dark-3" : "text-ink-2 hover:bg-surface-3"}`} title={`Αποσύνδεση: ${user.name}`} aria-label={`Αποσύνδεση: ${user.name}`}>
+              <button className={`text-sm px-3 py-1.5 rounded-full whitespace-nowrap ${dark ? "text-slate-300 hover:bg-dark-3" : "text-ink-2 hover:bg-surface-3"}`} title={`Αποσύνδεση: ${user.name}`} aria-label={`Αποσύνδεση: ${user.name}`}>
                 <span className="hidden sm:inline">{user.name} </span>↪
               </button>
             </form>

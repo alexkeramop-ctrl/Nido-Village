@@ -183,7 +183,7 @@ function InvoicePartyPicker({ initial, onClose, onPick }: { initial: InvoicePart
           <ul className="space-y-1 max-h-64 overflow-y-auto">
             {hits.map((h) => (
               <li key={h.id}>
-                <button type="button" className="w-full text-left rounded-xl border border-line bg-white px-3 py-2 hover:bg-surface-3" onClick={() => onPick(h)} disabled={busy}>
+                <button type="button" className="w-full text-left rounded-xl border border-line bg-glass-2 px-3 py-2 hover:bg-surface-3" onClick={() => onPick(h)} disabled={busy}>
                   <span className="font-semibold">{h.name}</span> <span className="num text-ink-3">· {h.vat}</span>
                   <span className="block text-xs text-ink-3">
                     {h.street} {h.number}, {h.city}

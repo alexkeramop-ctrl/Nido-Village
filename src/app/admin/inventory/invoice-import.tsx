@@ -254,7 +254,7 @@ export function InvoiceImport({ enabled, ingredients, suppliers, today }: { enab
               const qty = parseDecimal(l.qty);
               const price = parseDecimal(l.price);
               return (
-                <li key={l.key} className={`rounded-2xl border p-3 space-y-2 ${l.ingredientId ? "border-line bg-white/60" : "border-dashed border-line bg-surface-3/40"}`}>
+                <li key={l.key} className={`rounded-2xl border p-3 space-y-2 ${l.ingredientId ? "border-line bg-glass" : "border-dashed border-line bg-surface-3/40"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-semibold leading-tight">{l.description}</div>

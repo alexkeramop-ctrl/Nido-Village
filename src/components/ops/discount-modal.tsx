@@ -72,7 +72,7 @@ export function DiscountModal({
           </span>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {DISCOUNT_REASONS.map((r) => (
-              <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)} className={`chip py-1.5 px-3 ${reason === r ? "bg-brand text-white" : "bg-surface-3 text-ink-2"}`}>
+              <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)} className={`chip py-1.5 px-3 ${reason === r ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-2"}`}>
                 {r}
               </button>
             ))}

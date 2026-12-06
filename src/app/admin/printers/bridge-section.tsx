@@ -99,7 +99,7 @@ export function BridgeSection({ info, baseUrl, isAdmin }: { info: BridgeInfo; ba
         {key && (
           <div className="space-y-2 rounded-xl border border-brand/40 bg-brand-soft/50 p-3">
             <p className="font-semibold">Το κλειδί φαίνεται μόνο τώρα. Κράτησέ το μυστικό.</p>
-            <code className="block break-all rounded-lg bg-white px-2 py-1.5 text-xs" data-testid="bridge-key">
+            <code className="block break-all rounded-lg bg-glass-2 px-2 py-1.5 text-xs" data-testid="bridge-key">
               {key}
             </code>
             <ol className="list-decimal pl-5 space-y-1">
@@ -116,7 +116,7 @@ export function BridgeSection({ info, baseUrl, isAdmin }: { info: BridgeInfo; ba
               </li>
               <li>
                 <strong>Raspberry Pi / Linux:</strong>
-                <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-white p-2 text-[11px] leading-4">{linuxSteps(baseUrl, key)}</pre>
+                <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-glass-2 p-2 text-[11px] leading-4">{linuxSteps(baseUrl, key)}</pre>
               </li>
               <li>Ρύθμισε κάθε εκτυπωτή με driver «Γέφυρα» και την IP του (π.χ. 192.168.1.50, θύρα 9100) και πάτα «Δοκιμή».</li>
             </ol>

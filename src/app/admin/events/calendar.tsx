@@ -162,7 +162,7 @@ export function EventsCalendar({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className={`num text-xs font-semibold inline-flex items-center justify-center h-6 min-w-6 rounded-full px-1 ${isToday ? "bg-brand text-white" : ""}`}>
+                    <span className={`num text-xs font-semibold inline-flex items-center justify-center h-6 min-w-6 rounded-full px-1 ${isToday ? "bg-brand text-on-brand" : ""}`}>
                       {Number(iso.slice(8, 10))}
                     </span>
                     <span className="sm:hidden print:hidden text-xs text-ink-3">{WEEKDAYS_SHORT[weekdayMon(iso)]}</span>

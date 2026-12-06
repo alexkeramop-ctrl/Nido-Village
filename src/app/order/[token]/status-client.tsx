@@ -125,7 +125,7 @@ export function StatusClient({ order, token, venueName, contact }: { order: Publ
 
   return (
     <div className="flex-1 flex flex-col max-w-lg w-full mx-auto min-h-full">
-      <header className="bg-white/60 backdrop-blur-xl px-4 pt-3 pb-3 border-b border-line">
+      <header className="bg-glass backdrop-blur-xl px-4 pt-3 pb-3 border-b border-line">
         <div className="flex items-center gap-3">
           <Mark height={44} />
           <div className="min-w-0">
@@ -168,13 +168,13 @@ export function StatusClient({ order, token, venueName, contact }: { order: Publ
         )}
 
         {order.status === "ready" && (
-          <section className="rounded-2xl bg-ok text-white p-5 text-center shadow-lg" role="status" aria-live="assertive">
+          <section className="rounded-2xl bg-ok text-on-brand p-5 text-center shadow-lg" role="status" aria-live="assertive">
             <div className="text-4xl" aria-hidden>
               ✅
             </div>
             <div className="text-2xl font-black leading-tight mt-1">Η παραγγελία σου είναι έτοιμη!</div>
-            <div className="text-base mt-2 text-white/95">{order.paid ? "Πέρασε να την παραλάβεις." : "Πέρασε από το ταμείο για παραλαβή και πληρωμή."}</div>
-            {order.readyAt && <div className="text-xs text-white/80 mt-2 num">Έτοιμη από {fmtTime(order.readyAt)}</div>}
+            <div className="text-base mt-2 text-on-brand/90">{order.paid ? "Πέρασε να την παραλάβεις." : "Πέρασε από το ταμείο για παραλαβή και πληρωμή."}</div>
+            {order.readyAt && <div className="text-xs text-on-brand/75 mt-2 num">Έτοιμη από {fmtTime(order.readyAt)}</div>}
           </section>
         )}
 
@@ -206,7 +206,7 @@ export function StatusClient({ order, token, venueName, contact }: { order: Publ
                     <div className="flex flex-col items-center">
                       <span
                         className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
-                          done ? "bg-brand text-white" : current ? "bg-ok text-white ring-4 ring-ok-soft" : "bg-surface-3 text-ink-3"
+                          done ? "bg-brand text-on-brand" : current ? "bg-ok text-on-brand ring-4 ring-ok-soft" : "bg-surface-3 text-ink-3"
                         }`}
                         aria-hidden
                       >

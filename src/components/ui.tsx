@@ -130,7 +130,7 @@ export function Toast({ message, tone = "ok", onDone }: { message: string | null
   }, [message, onDone]);
   if (!message) return null;
   return (
-    <div className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium ${tone === "ok" ? "bg-ok" : "bg-danger"}`}>
+    <div className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-3 rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.5)] text-white text-sm font-semibold border border-white/15 backdrop-blur-xl ${tone === "ok" ? "bg-[#1d6a4d]/95" : "bg-[#a3363a]/95"}`}>
       {message}
     </div>
   );

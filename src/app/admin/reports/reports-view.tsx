@@ -67,7 +67,7 @@ export function ReportsView({
           {presets.map((p) => {
             const active = p.from === from && p.to === to;
             return (
-              <Link key={p.label} href={{ pathname: "/admin/reports", query: { from: p.from, to: p.to } }} className={`chip ${active ? "bg-brand text-white" : "bg-surface-3 text-ink-2 hover:bg-line"}`}>
+              <Link key={p.label} href={{ pathname: "/admin/reports", query: { from: p.from, to: p.to } }} className={`chip ${active ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-2 hover:bg-line"}`}>
                 {p.label}
               </Link>
             );

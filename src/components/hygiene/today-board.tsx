@@ -57,7 +57,7 @@ function Corrective({ value, onChange }: { value: string; onChange: (v: string) 
       <div className="text-xs font-semibold text-danger">Εκτός ορίων: τι έκανες; (υποχρεωτικό)</div>
       <div className="flex flex-wrap gap-1">
         {CORRECTIVE_ACTIONS.map((a) => (
-          <button key={a} type="button" className={`chip border ${value === a ? "bg-danger text-white border-danger" : "bg-white border-line text-ink"}`} onClick={() => onChange(a)}>
+          <button key={a} type="button" className={`chip border ${value === a ? "bg-danger text-on-brand border-danger" : "bg-glass-2 border-line text-ink"}`} onClick={() => onChange(a)}>
             {a}
           </button>
         ))}
@@ -157,7 +157,7 @@ function UnitCard({ unit, hour, signedBy, onSaved }: { unit: Board["units"][numb
                 type="button"
                 disabled={pending}
                 onClick={() => tap(v)}
-                className={`btn-sm num min-w-12 font-bold border rounded-xl ${withinLimits(v, unit.minC, unit.maxC) ? "bg-white border-line text-ink hover:bg-ok-soft" : "bg-white border-danger/40 text-danger hover:bg-danger-soft"}`}
+                className={`btn-sm num min-w-12 font-bold border rounded-xl ${withinLimits(v, unit.minC, unit.maxC) ? "bg-glass-2 border-line text-ink hover:bg-ok-soft" : "bg-glass-2 border-danger/40 text-danger hover:bg-danger-soft"}`}
                 data-testid="hyg-quick"
               >
                 {deg(v)}
@@ -226,7 +226,7 @@ function TaskRow({ task, signedBy, onSaved }: { task: Board["tasks"][number]; si
       onSaved(r.data.message, true);
     });
   return (
-    <li className={`rounded-xl border px-3 py-2 ${task.due ? "border-line bg-white" : "border-ok/30 bg-ok-soft/50"}`} data-testid="hyg-task">
+    <li className={`rounded-xl border px-3 py-2 ${task.due ? "border-line bg-glass-2" : "border-ok/30 bg-ok-soft/50"}`} data-testid="hyg-task">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <div className={`font-medium ${task.due ? "" : "text-ink-2"}`}>{task.name}</div>
@@ -309,7 +309,7 @@ function OtherLogModal({ kind, signedBy, onClose, onSaved }: { kind: OtherKind; 
           <>
             <div className="flex flex-wrap gap-1">
               {(Object.keys(COOK_STAGES) as CookStage[]).map((s) => (
-                <button key={s} type="button" className={`chip border ${f.stage === s ? "bg-brand text-white border-brand" : "bg-white border-line"}`} onClick={() => setF({ ...f, stage: s })}>
+                <button key={s} type="button" className={`chip border ${f.stage === s ? "bg-brand text-on-brand border-brand" : "bg-glass-2 border-line"}`} onClick={() => setF({ ...f, stage: s })}>
                   {COOK_STAGES[s].label}
                 </button>
               ))}
@@ -333,7 +333,7 @@ function OtherLogModal({ kind, signedBy, onClose, onSaved }: { kind: OtherKind; 
             <input className="input" placeholder="Φριτέζα" value={f.fryer} onChange={(e) => setF({ ...f, fryer: e.target.value })} maxLength={40} />
             <div className="flex flex-wrap gap-1">
               {OIL_ACTIONS.map((a) => (
-                <button key={a} type="button" className={`chip border ${f.action === a ? "bg-brand text-white border-brand" : "bg-white border-line"}`} onClick={() => setF({ ...f, action: a })}>
+                <button key={a} type="button" className={`chip border ${f.action === a ? "bg-brand text-on-brand border-brand" : "bg-glass-2 border-line"}`} onClick={() => setF({ ...f, action: a })}>
                   {a}
                 </button>
               ))}

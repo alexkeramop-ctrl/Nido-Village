@@ -42,7 +42,7 @@ export async function deleteGroupAction(id: number) {
   });
 }
 
-/** Ζάχαρη & γάλα σε όλους τους καφέδες και τα ροφήματα (με ένα πάτημα). */
+/** Ζάχαρη & γάλα σε κάθε καφέ και σοκολάτα, ανά είδος (με ένα πάτημα). */
 export async function ensureDrinkOptionsAction() {
   return run(async () => {
     await requireRole("manager", "admin");

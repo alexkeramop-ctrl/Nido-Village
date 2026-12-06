@@ -52,7 +52,7 @@ export function RegisterPicker({ registers, isAdmin }: { registers: RegisterDto[
                 type="button"
                 disabled={pending}
                 onClick={() => pick(r.id)}
-                className="card w-full p-5 text-left touch transition active:scale-[0.98] disabled:opacity-60 hover:bg-white/80"
+                className="card w-full p-5 text-left touch transition active:scale-[0.98] disabled:opacity-60 hover:bg-glass-2"
               >
                 <span className="flex items-center justify-between gap-2">
                   <span className="text-2xl font-black tracking-tight">{r.name}</span>

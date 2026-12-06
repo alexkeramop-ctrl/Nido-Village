@@ -178,6 +178,8 @@ export async function upsertModifier(input: { id?: number; groupId: number; name
 
 /** Το μενού όπως το βλέπει το PDA: μόνο ενεργά, με ομάδες επιλογών. */
 export async function getMenu() {
+  // Πρώτη φορά: ζάχαρη & γάλα στους καφέδες. Ποτέ δεν μπλοκάρει το μενού αν κάτι πάει στραβά.
+  await ensureDrinkOptionsInstalled().catch((e) => console.error("drink options", e));
   const db = await getDb();
   // Συστατικά από τις συνταγές της Κοστολόγησης (για το Info του ταμείου· όχι στο δημόσιο μενού).
   const recipe = await db
@@ -299,11 +301,16 @@ export async function deleteModifierGroup(id: number) {
 
 /* ----------------------- Επιλογές σε όλη μια κατηγορία ----------------------- */
 
-/** Ζάχαρη και γάλα για τα ροφήματα (τιμές ενδεικτικές· αλλάζουν στις Επιλογές ειδών). */
-export const DRINK_OPTIONS: { name: string; options: [string, number][] }[] = [
-  { name: "Ζάχαρη", options: [["Σκέτος", 0], ["Μέτριος", 0], ["Γλυκός", 0], ["Με ζαχαρίνη", 0], ["Με στέβια", 0], ["Καστανή ζάχαρη", 0]] },
-  { name: "Γάλα", options: [["Χωρίς γάλα", 0], ["Φρέσκο γάλα", 0], ["Γάλα εβαπορέ", 0], ["Χωρίς λακτόζη", 30], ["Γάλα βρώμης", 40], ["Γάλα αμυγδάλου", 40]] },
-];
+/** Ομάδες επιλογών των ροφημάτων (τιμές ενδεικτικές· αλλάζουν στις Επιλογές ειδών). */
+export const DRINK_GROUPS = {
+  // Υποχρεωτική: στον freddo, τον φραπέ και τον ελληνικό η ζάχαρη μπαίνει την ώρα της παρασκευής.
+  sugar: { name: "Ζάχαρη", minSelect: 1, maxSelect: 1, options: [["Σκέτος", 0], ["Μέτριος", 0], ["Γλυκός", 0], ["Με ζαχαρίνη", 0], ["Με στέβια", 0], ["Καστανή ζάχαρη", 0]] },
+  // Για καφέδες που πίνονται και σκέτοι: χωρίς επιλογή = χωρίς γάλα.
+  milk: { name: "Γάλα", minSelect: 0, maxSelect: 1, options: [["Με γάλα", 0], ["Με εβαπορέ", 0], ["Χωρίς λακτόζη", 30], ["Γάλα βρώμης", 40], ["Γάλα αμυγδάλου", 40]] },
+  // Για ροφήματα που έχουν ήδη γάλα (cappuccino, latte, σοκολάτα): χωρίς επιλογή = κανονικό γάλα.
+  milkType: { name: "Είδος γάλακτος", minSelect: 0, maxSelect: 1, options: [["Χωρίς λακτόζη", 30], ["Γάλα βρώμης", 40], ["Γάλα αμυγδάλου", 40]] },
+} as const satisfies Record<string, { name: string; minSelect: number; maxSelect: number; options: readonly (readonly [string, number])[] }>;
+type DrinkGroup = keyof typeof DRINK_GROUPS;
 
 /** Χωρίς τόνους, πεζά: «Ροφήματα» → «ροφηματα». */
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("el");
@@ -367,27 +374,101 @@ export async function groupCoverage(): Promise<{ categories: { id: number; name:
   return { categories: cats.map((c) => ({ id: c.id, name: c.name, products: n.get(c.id) ?? 0 })), links };
 }
 
+/** Τι ρόφημα είναι, από το όνομα: σκέτος καφές, ελληνικός, καφές με γάλα, σοκολάτα. */
+export type DrinkKind = "black" | "greek" | "milky" | "chocolate";
+const word = (w: string) => `(?<!\\p{L})(?:${w})(?!\\p{L})`;
+const NOT_COFFEE = new RegExp(word("martini|λικερ|liqueur|cocktail|κοκτειλ|affogato|αφογκατο|tonic|smoothie|milkshake|shake|ice tea|icetea|παγωτο|κρεπα|crepe|cake|κεικ|τουρτα|cookie|βαφλα|waffle|πιτσα|σαλατα"), "u");
+const MILKY = new RegExp(word("cappuccino|capuccino|καπουτσινο|latte|λατε|flat white|macchiato|μακιατο|mocha|μοκα|cortado|κορταδο"), "u");
+const GREEK = new RegExp(word("ελληνικος|τουρκικος|greek coffee"), "u");
+const BLACK = new RegExp(word("espresso|εσπρεσο|freddo|φρεντο|φραπε|frappe|frappé|φιλτρου|filter|americano|αμερικανο|lungo|ristretto|doppio|nescafe|νεσκαφε|στιγμιαιος|καφες"), "u");
+const CHOCOLATE = new RegExp(word("σοκολατα|chocolate"), "u");
+const CHOCOLATE_DRINK = new RegExp(word("ζεστη|κρυα|hot|cold|ροφημα"), "u");
+
+export function drinkKind(name: string): DrinkKind | null {
+  const n = plain(name).replace(/\s+/g, " ").trim();
+  if (NOT_COFFEE.test(n)) return null;
+  if (MILKY.test(n)) return "milky";
+  if (GREEK.test(n)) return "greek";
+  if (BLACK.test(n)) return "black";
+  if (CHOCOLATE.test(n) && (CHOCOLATE_DRINK.test(n) || n === "σοκολατα")) return "chocolate";
+  return null;
+}
+
+/** Ποιες ομάδες παίρνει κάθε είδος ροφήματος. */
+export const DRINK_KIND_GROUPS: Record<DrinkKind, DrinkGroup[]> = {
+  black: ["sugar", "milk"],
+  greek: ["sugar"],
+  milky: ["sugar", "milkType"],
+  chocolate: ["milkType"],
+};
+const TOPIC: Record<DrinkGroup, RegExp> = { sugar: /ζαχαρ|sugar/, milk: /γαλα|milk/, milkType: /γαλα|milk/ };
+
 /**
- * «Ζάχαρη» και «Γάλα» σε όλους τους καφέδες και τα ροφήματα: φτιάχνει τις ομάδες αν λείπουν (με τις συνηθισμένες
- * επιλογές) και τις συνδέει με τα είδη των κατηγοριών ροφημάτων. Ό,τι υπάρχει ήδη δεν αλλάζει.
+ * «Ζάχαρη» και «Γάλα» στους καφέδες και τις σοκολάτες, ΑΝΑ ΕΙΔΟΣ (από το όνομα), όχι ανά κατηγορία: μια κατηγορία
+ * «Αναψυκτικά & Τσάι» δεν φέρνει ζάχαρη στην Coca-Cola. Φτιάχνει τις ομάδες μόνο όταν χρειάζονται. Ό,τι υπάρχει ήδη
+ * δεν αλλάζει, και είδος που έχει ήδη δική του ομάδα ζάχαρης/γάλακτος δεν παίρνει δεύτερη.
  */
-export async function ensureDrinkOptions(): Promise<{ createdGroups: string[]; categories: string[]; linked: number }> {
+export async function ensureDrinkOptions(): Promise<{ createdGroups: string[]; products: string[]; linked: number }> {
   const db = await getDb();
-  const groups = await db.query.modifierGroups.findMany();
-  const createdGroups: string[] = [];
-  const ids: number[] = [];
-  for (const def of DRINK_OPTIONS) {
-    let g = groups.find((x) => x.active && plain(x.name) === plain(def.name));
-    if (!g) {
-      [g] = await db.insert(schema.modifierGroups).values({ name: def.name, minSelect: 0, maxSelect: 1 }).returning();
-      await db.insert(schema.modifiers).values(def.options.map(([name, delta], i) => ({ groupId: g!.id, name, priceDeltaCents: delta, sort: i + 1 })));
-      createdGroups.push(def.name);
-    }
-    ids.push(g.id);
+  const products = await db.query.products.findMany({
+    where: eq(schema.products.active, true),
+    orderBy: [asc(schema.products.sort), asc(schema.products.id)],
+    with: { modifierGroups: { with: { group: true } } },
+  });
+  const groups = await db.query.modifierGroups.findMany({ where: eq(schema.modifierGroups.active, true), orderBy: [asc(schema.modifierGroups.id)] });
+  const existing = new Map<DrinkGroup, number>();
+  for (const key of Object.keys(DRINK_GROUPS) as DrinkGroup[]) {
+    const g = groups.find((x) => plain(x.name) === plain(DRINK_GROUPS[key].name));
+    if (g) existing.set(key, g.id);
   }
-  const cats = (await db.query.categories.findMany({ where: eq(schema.categories.active, true) })).filter((c) => isDrinkCategory(c.name));
-  let linked = 0;
-  for (const id of ids) linked += await setGroupForCategories(id, cats.map((c) => ({ categoryId: c.id, attach: true })));
-  emit({ type: "catalog.changed" });
-  return { createdGroups, categories: cats.map((c) => c.name), linked };
+  const wanted: { productId: number; name: string; key: DrinkGroup; sort: number }[] = [];
+  for (const p of products) {
+    const kind = drinkKind(p.name);
+    if (!kind) continue;
+    const own = p.modifierGroups.filter((l) => l.group.active);
+    let sort = p.modifierGroups.length;
+    for (const key of DRINK_KIND_GROUPS[kind]) {
+      const id = existing.get(key);
+      if (id && p.modifierGroups.some((l) => l.groupId === id)) continue;
+      if (own.some((l) => TOPIC[key].test(plain(l.group.name)))) continue;
+      wanted.push({ productId: p.id, name: p.name, key, sort: sort++ });
+    }
+  }
+  const createdGroups: string[] = [];
+  for (const key of new Set(wanted.map((w) => w.key))) {
+    if (existing.has(key)) continue;
+    const def = DRINK_GROUPS[key];
+    const [g] = await db.insert(schema.modifierGroups).values({ name: def.name, minSelect: def.minSelect, maxSelect: def.maxSelect }).returning();
+    await db.insert(schema.modifiers).values(def.options.map(([name, delta], i) => ({ groupId: g.id, name, priceDeltaCents: delta, sort: i + 1 })));
+    existing.set(key, g.id);
+    createdGroups.push(def.name);
+  }
+  if (wanted.length) {
+    await db
+      .insert(schema.productModifierGroups)
+      .values(wanted.map((w) => ({ productId: w.productId, groupId: existing.get(w.key)!, sort: w.sort })))
+      .onConflictDoNothing();
+    emit({ type: "catalog.changed" });
+  }
+  return { createdGroups, products: [...new Set(wanted.map((w) => w.name))], linked: wanted.length };
+}
+
+let drinkOptionsChecked = false;
+/**
+ * Μία φορά ανά εγκατάσταση (στο πρώτο άνοιγμα του μενού): ζάχαρη & γάλα στους καφέδες, χωρίς να πατήσει κανείς κουμπί.
+ * Αν ο υπεύθυνος αφαιρέσει μετά μια επιλογή από κάποιο είδος, δεν ξαναμπαίνει μόνη της (μόνο με το κουμπί).
+ */
+export async function ensureDrinkOptionsInstalled(): Promise<void> {
+  if (drinkOptionsChecked) return;
+  const db = await getDb();
+  const KEY = "drink_options_installed";
+  if (!(await db.query.settings.findFirst({ where: eq(schema.settings.key, KEY), columns: { key: true } }))) {
+    const won = await db
+      .insert(schema.settings)
+      .values({ key: KEY, value: { at: new Date().toISOString() } })
+      .onConflictDoNothing()
+      .returning({ key: schema.settings.key });
+    if (won.length) await ensureDrinkOptions();
+  }
+  drinkOptionsChecked = true;
 }

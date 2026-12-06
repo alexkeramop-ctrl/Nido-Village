@@ -186,7 +186,7 @@ export function QrClient({
                         {canReady && (
                           <button
                             type="button"
-                            className="btn btn-sm bg-ok text-white hover:bg-green-800 mr-2"
+                            className="btn btn-sm bg-ok text-on-brand hover:bg-green-800 mr-2"
                             disabled={pending}
                             onClick={() => markReady(o)}
                             aria-label={`Έτοιμη η παραγγελία #${o.code}`}

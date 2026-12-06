@@ -199,13 +199,13 @@ export function MenuManager({
           <div className="p-3 border-b border-line space-y-2">
             <input className="input" placeholder="Αναζήτηση είδους ή SKU…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Αναζήτηση" />
             <div className="flex gap-1.5 overflow-x-auto pb-1">
-              <button className={`chip whitespace-nowrap ${catFilter === null ? "bg-brand text-white" : "bg-surface-3 text-ink-2"}`} onClick={() => setCatFilter(null)}>
+              <button className={`chip whitespace-nowrap ${catFilter === null ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-2"}`} onClick={() => setCatFilter(null)}>
                 Όλα ({products.length})
               </button>
               {categories.map((c) => (
                 <button
                   key={c.id}
-                  className={`chip whitespace-nowrap ${catFilter === c.id ? "bg-brand text-white" : "bg-surface-3 text-ink-2"}`}
+                  className={`chip whitespace-nowrap ${catFilter === c.id ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-2"}`}
                   onClick={() => setCatFilter(catFilter === c.id ? null : c.id)}
                 >
                   {c.name}

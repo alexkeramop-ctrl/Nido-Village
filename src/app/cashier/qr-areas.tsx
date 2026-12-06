@@ -67,10 +67,10 @@ export function QrAreasPicker({
             aria-checked={r.on}
             data-testid={`qr-${r.key}`}
             onClick={r.toggle}
-            className={`touch rounded-2xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${r.on ? "bg-brand-soft border-brand/50" : "bg-white/70 border-line"}`}
+            className={`touch rounded-2xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${r.on ? "bg-brand-soft border-brand/50" : "bg-glass-2 border-line"}`}
           >
             <span className="flex items-center gap-2">
-              <span aria-hidden className={`grid place-items-center h-5 w-5 rounded-md border text-xs font-black ${r.on ? "bg-brand text-white border-brand" : "border-line bg-white"}`}>
+              <span aria-hidden className={`grid place-items-center h-5 w-5 rounded-md border text-xs font-black ${r.on ? "bg-brand text-on-brand border-brand" : "border-line bg-glass-2"}`}>
                 {r.on ? "✓" : ""}
               </span>
               <span className="font-semibold">{r.label}</span>

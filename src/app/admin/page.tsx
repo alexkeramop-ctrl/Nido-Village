@@ -99,11 +99,11 @@ export default async function AdminOverviewPage() {
       {/* Μήνας: έσοδα / έξοδα */}
       {fin && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-          <Link href="/admin/finance" className="glass p-4 lg:col-span-2 hover:bg-white/80 transition-colors">
+          <Link href="/admin/finance" className="glass p-4 lg:col-span-2 hover:bg-glass-2 transition-colors">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="glass-label">{monthLabel(dash.today.slice(0, 7))} · αποτέλεσμα</div>
-                <div className={`mt-1 text-4xl font-semibold num tracking-tight ${fin.net >= 0 ? "text-emerald-700" : "text-rose-600"}`}>
+                <div className={`mt-1 text-4xl font-semibold num tracking-tight ${fin.net >= 0 ? "text-ok" : "text-danger"}`}>
                   {fin.net >= 0 ? "+" : "−"}
                   {eur(Math.abs(fin.net))}
                 </div>
@@ -111,11 +111,11 @@ export default async function AdminOverviewPage() {
               <div className="flex gap-6 text-sm">
                 <div>
                   <div className="glass-label">Έσοδα</div>
-                  <div className="num font-semibold text-emerald-700">{eur(fin.income.total)}</div>
+                  <div className="num font-semibold text-ok">{eur(fin.income.total)}</div>
                 </div>
                 <div>
                   <div className="glass-label">Έξοδα</div>
-                  <div className="num font-semibold text-rose-600">{eur(fin.expense.total)}</div>
+                  <div className="num font-semibold text-danger">{eur(fin.expense.total)}</div>
                 </div>
               </div>
             </div>
@@ -227,7 +227,7 @@ export default async function AdminOverviewPage() {
                   <li key={i.id}>
                     <div className="flex justify-between gap-2 text-sm">
                       <span className="truncate">{i.name}</span>
-                      <span className="num text-rose-600">
+                      <span className="num text-danger">
                         {String(i.stock).replace(".", ",")} / {String(i.min).replace(".", ",")}
                       </span>
                     </div>
@@ -239,7 +239,7 @@ export default async function AdminOverviewPage() {
               })}
             </ul>
           ) : (
-            <div className={`text-sm ${ingredients.length ? "text-emerald-700" : "text-ink-3"}`}>
+            <div className={`text-sm ${ingredients.length ? "text-ok" : "text-ink-3"}`}>
               {ingredients.length
                 ? `✓ Και τα ${ingredients.length} είδη είναι πάνω από το ελάχιστο απόθεμα που έχεις ορίσει.`
                 : "Δεν έχουν περαστεί είδη στην αποθήκη. Όταν περάσεις είδη με «ελάχιστο απόθεμα», εδώ θα φαίνεται ποια θέλουν παραγγελία."}
@@ -294,7 +294,7 @@ function Tile({ label, value, sub, hi, accent, href }: { label: string; value: s
       <div className="mt-1 text-xs text-ink-2 truncate">{sub}</div>
     </>
   );
-  const cls = `${hi ? "glass-hi" : "glass"} p-4 block transition-colors hover:bg-white/80`;
+  const cls = `${hi ? "glass-hi" : "glass"} p-4 block transition-colors hover:bg-glass-2`;
   return href ? (
     <Link href={href} className={cls}>
       {body}
@@ -327,7 +327,7 @@ function EventList({
         <ul className="divide-y divide-black/5">
           {items.map((e) => (
             <li key={e.id} className="flex items-center gap-3 py-2.5">
-              <div className="w-12 shrink-0 rounded-xl bg-black/5 border border-white/80 text-center py-1">
+              <div className="w-12 shrink-0 rounded-xl bg-black/5 border border-edge text-center py-1">
                 <div className="text-[10px] uppercase text-ink-2">{WEEKDAYS_SHORT[weekdayMon(e.date)]}</div>
                 <div className="text-lg font-semibold leading-5 num">{Number(e.date.slice(8))}</div>
               </div>
@@ -341,7 +341,7 @@ function EventList({
                   {e.sub && ` · ${e.sub}`}
                 </div>
               </div>
-              <span className={`text-[11px] rounded-full px-2 py-0.5 border ${e.confirmed ? "border-emerald-600/30 text-emerald-700 bg-emerald-500/10" : "border-amber-600/30 text-amber-700 bg-amber-400/15"}`}>{e.status}</span>
+              <span className={`text-[11px] rounded-full px-2 py-0.5 border ${e.confirmed ? "border-emerald-600/30 text-ok bg-emerald-500/10" : "border-amber-600/30 text-amber-700 bg-amber-400/15"}`}>{e.status}</span>
             </li>
           ))}
         </ul>
@@ -354,7 +354,7 @@ function EventList({
 
 function Status({ ok, label, detail, href }: { ok: boolean; label: string; detail: string; href: string }) {
   return (
-    <Link href={href} className="flex items-center gap-3 rounded-xl px-2 py-1.5 -mx-2 hover:bg-white/50">
+    <Link href={href} className="flex items-center gap-3 rounded-xl px-2 py-1.5 -mx-2 hover:bg-glass-2">
       <span className={`h-2.5 w-2.5 rounded-full ${ok ? "bg-emerald-500 shadow-[0_0_10px_#34d399]" : "bg-rose-500 shadow-[0_0_10px_#fb7185]"}`} />
       <div className="min-w-0">
         <div className="text-sm font-medium">{label}</div>

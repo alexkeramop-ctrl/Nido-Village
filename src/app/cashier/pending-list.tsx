@@ -88,7 +88,7 @@ export function OrdersSheet({
                       type="button"
                       onClick={() => setSelectedId(o.sessionId)}
                       aria-label={`Πληρωμή ${o.name}, ${formatEuro(o.dueCents)}`}
-                      className="card w-full p-3 text-left touch transition active:scale-[0.98] hover:bg-white/80"
+                      className="card w-full p-3 text-left touch transition active:scale-[0.98] hover:bg-glass-2"
                     >
                       <span className="flex items-start justify-between gap-2">
                         <span className="min-w-0">
@@ -228,7 +228,7 @@ function PayOrder({
           </label>
           <input
             id="order-buzzer"
-            className="input num text-2xl! font-black text-center border-amber-500/70! bg-amber-50!"
+            className="input num text-2xl! font-black text-center border-amber-500/70! bg-warn-soft!"
             inputMode="numeric"
             autoComplete="off"
             maxLength={3}

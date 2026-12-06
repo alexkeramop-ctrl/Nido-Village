@@ -113,7 +113,7 @@ export default async function PdaCalendarPage({ searchParams }: { searchParams: 
               key={f.scope}
               href={href({ s: f.scope })}
               aria-current={f.scope === scope ? "page" : undefined}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium border ${f.scope === scope ? "bg-brand text-white border-brand" : "bg-surface-2 text-ink-2 border-line"}`}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium border ${f.scope === scope ? "bg-brand text-on-brand border-brand" : "bg-surface-2 text-ink-2 border-line"}`}
             >
               {f.label}
             </Link>
@@ -173,7 +173,7 @@ export default async function PdaCalendarPage({ searchParams }: { searchParams: 
                 const isToday = iso === today;
                 const body = (
                   <>
-                    <span className={`text-sm num ${isToday ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white font-bold" : "font-medium"}`}>
+                    <span className={`text-sm num ${isToday ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand text-on-brand font-bold" : "font-medium"}`}>
                       {Number(iso.slice(8))}
                     </span>
                     {list.length > 0 && (

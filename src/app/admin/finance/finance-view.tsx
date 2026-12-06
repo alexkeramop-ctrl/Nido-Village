@@ -138,7 +138,7 @@ export function FinanceView({ data, year, today, suppliers }: { data: FinanceMon
             </thead>
             <tbody>
               {data.entries.map((e) => (
-                <tr key={e.id} className="hover:bg-white/50">
+                <tr key={e.id} className="hover:bg-glass-2">
                   <td className="num whitespace-nowrap">{fmtIsoDate(e.date)}</td>
                   <td>
                     <span className={`inline-block h-2 w-2 rounded-full mr-2 ${e.kind === "income" ? "bg-emerald-300" : "bg-rose-400"}`} />
@@ -151,7 +151,7 @@ export function FinanceView({ data, year, today, suppliers }: { data: FinanceMon
                     {e.docNumber && <span className="text-ink-3 num"> · #{e.docNumber}</span>}
                   </td>
                   <td className="text-ink-2">{FINANCE_METHOD_LABEL[e.method]}</td>
-                  <td className={`text-right num font-semibold whitespace-nowrap ${e.kind === "income" ? "text-emerald-700" : "text-rose-600"}`}>
+                  <td className={`text-right num font-semibold whitespace-nowrap ${e.kind === "income" ? "text-ok" : "text-danger"}`}>
                     {e.kind === "income" ? "+" : "−"}
                     {eur(e.amountCents)}
                   </td>
@@ -159,7 +159,7 @@ export function FinanceView({ data, year, today, suppliers }: { data: FinanceMon
                     <button className="text-ink-2 hover:text-ink text-xs px-2" onClick={() => open({ kind: e.kind, entry: e })} disabled={pending}>
                       Επεξεργασία
                     </button>
-                    <button className="text-rose-600 hover:text-rose-600 text-xs px-2" onClick={() => remove(e)} disabled={pending}>
+                    <button className="text-danger hover:text-danger text-xs px-2" onClick={() => remove(e)} disabled={pending}>
                       Διαγραφή
                     </button>
                   </td>
@@ -209,7 +209,7 @@ function Kpi({ label, value, sub, tone, hi }: { label: string; value: number; su
   return (
     <div className={`${hi ? "glass-hi" : "glass"} p-4`}>
       <div className="glass-label">{label}</div>
-      <div className={`mt-1 text-3xl font-semibold num tracking-tight ${tone === "in" ? "text-emerald-700" : "text-rose-600"}`}>{eur(value)}</div>
+      <div className={`mt-1 text-3xl font-semibold num tracking-tight ${tone === "in" ? "text-ok" : "text-danger"}`}>{eur(value)}</div>
       <div className="mt-1 text-xs text-ink-2">{sub}</div>
     </div>
   );
@@ -287,7 +287,7 @@ function YearChart({ year, current }: { year: FinanceYear; current: string }) {
               <div className="w-1/2 max-w-4 rounded-t bg-rose-400/80" style={{ height: `${(m.expense / max) * 100}%` }} />
             </div>
             <div className={`mt-1 text-[10px] ${m.month === current ? "text-ink font-bold" : "text-ink-3"}`}>{SHORT_MONTHS[Number(m.month.slice(5)) - 1]}</div>
-            <div className={`text-[9px] num ${net > 0 ? "text-emerald-700" : net < 0 ? "text-rose-600" : "text-ink-3"}`}>{net ? `${net > 0 ? "+" : "−"}${Math.round(Math.abs(net) / 100)}` : "·"}</div>
+            <div className={`text-[9px] num ${net > 0 ? "text-ok" : net < 0 ? "text-danger" : "text-ink-3"}`}>{net ? `${net > 0 ? "+" : "−"}${Math.round(Math.abs(net) / 100)}` : "·"}</div>
           </div>
         );
       })}

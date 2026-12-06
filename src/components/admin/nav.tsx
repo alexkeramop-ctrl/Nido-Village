@@ -101,7 +101,7 @@ export function AdminNav({ role, userName }: { role: string; userName: string })
       onClick={onNavigate}
       aria-current={isActive(l.href) ? "page" : undefined}
       className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
-        isActive(l.href) ? "nav-active" : "text-ink-2 hover:bg-white/70"
+        isActive(l.href) ? "nav-active" : "text-ink-2 hover:bg-glass-2"
       } ${compact ? "justify-center px-0" : ""}`}
     >
       <span aria-hidden className="text-base leading-none">
@@ -112,7 +112,7 @@ export function AdminNav({ role, userName }: { role: string; userName: string })
   );
 
   return (
-    <nav aria-label="Διαχείριση" className={`print:hidden border-b lg:border-b-0 lg:border-r border-line bg-white/40 backdrop-blur-xl lg:shrink-0 transition-[width] duration-200 ${collapsed ? "lg:w-16" : "lg:w-60"}`}>
+    <nav aria-label="Διαχείριση" className={`print:hidden border-b lg:border-b-0 lg:border-r border-line bg-glass backdrop-blur-xl lg:shrink-0 transition-[width] duration-200 ${collapsed ? "lg:w-16" : "lg:w-60"}`}>
       {/* Κινητό: κουμπί ☰ που ανοίγει το μενού σαν συρτάρι από το πλάι */}
       <div className="flex lg:hidden items-center gap-2 px-2 py-1.5">
         <button
@@ -120,7 +120,7 @@ export function AdminNav({ role, userName }: { role: string; userName: string })
           onClick={() => setDrawer(true)}
           aria-label="Άνοιγμα μενού"
           aria-expanded={drawer}
-          className="flex items-center gap-2 rounded-xl border border-line bg-white/70 px-3 py-2 text-sm font-semibold text-ink"
+          className="flex items-center gap-2 rounded-xl border border-line bg-glass-2 px-3 py-2 text-sm font-semibold text-ink"
         >
           <span aria-hidden className="text-lg leading-none">
             ☰
@@ -143,7 +143,7 @@ export function AdminNav({ role, userName }: { role: string; userName: string })
             <div className="nav-drawer absolute inset-y-0 left-0 flex w-[84%] max-w-xs flex-col bg-cream shadow-2xl">
               <div className="flex items-center justify-between border-b border-line px-4 py-3">
                 <span className="text-base font-semibold">Διαχείριση</span>
-                <button type="button" onClick={() => setDrawer(false)} aria-label="Κλείσιμο μενού" className="rounded-lg px-2 py-1 text-lg text-ink-2 hover:bg-white">
+                <button type="button" onClick={() => setDrawer(false)} aria-label="Κλείσιμο μενού" className="rounded-lg px-2 py-1 text-lg text-ink-2 hover:bg-glass-2">
                   ✕
                 </button>
               </div>
@@ -179,7 +179,7 @@ export function AdminNav({ role, userName }: { role: string; userName: string })
       {/* Υπολογιστής/tablet: πλαϊνό μενού με ομάδες, κουμπί σύμπτυξης και έξοδο κάτω */}
       <div className="hidden lg:flex flex-col sticky top-12 h-[calc(100dvh-3rem)]">
         <div className={`flex ${collapsed ? "justify-center" : "justify-end"} p-2`}>
-          <button type="button" onClick={toggle} className="rounded-lg px-2 py-1 text-ink-3 hover:bg-white/70 hover:text-ink" aria-label={collapsed ? "Άνοιγμα μενού" : "Κλείσιμο μενού"} title={collapsed ? "Άνοιγμα μενού" : "Κλείσιμο μενού"}>
+          <button type="button" onClick={toggle} className="rounded-lg px-2 py-1 text-ink-3 hover:bg-glass-2 hover:text-ink" aria-label={collapsed ? "Άνοιγμα μενού" : "Κλείσιμο μενού"} title={collapsed ? "Άνοιγμα μενού" : "Κλείσιμο μενού"}>
             {collapsed ? "»" : "«"}
           </button>
         </div>

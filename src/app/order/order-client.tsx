@@ -70,6 +70,21 @@ type StoredCustomer = { name?: string; phone?: string };
 
 export type QrTableInfo = { id: number; name: string; areaName: string };
 
+/**
+ * Σύντομη περιγραφή μιας ομάδας επιλογών για τη λίστα του μενού: λίγες επιλογές ονομαστικά (π.χ. «Με πατάτες +2,00 €»),
+ * πολλές ως «Γάλα (+0,30–0,40 €)». Όλες αναλυτικά: στο «i» και στο παράθυρο επιλογής.
+ */
+function optionSummary(g: { name: string; modifiers: { name: string; priceDeltaCents: number }[] }): string {
+  if (g.modifiers.length <= 2) return g.modifiers.map((m) => (m.priceDeltaCents ? `${m.name} +${formatEuro(m.priceDeltaCents)}` : m.name)).join(" · ");
+  const paid = g.modifiers.map((m) => m.priceDeltaCents).filter((c) => c > 0);
+  if (!paid.length) return g.name;
+  const lo = Math.min(...paid);
+  const hi = Math.max(...paid);
+  // Χωρίς αλλαγή γραμμής μέσα στην τιμή («+0,30–0,40 €» μένει ενωμένο).
+  const range = lo === hi ? formatEuro(lo) : `${formatEuro(lo).replace(" €", "")}–${formatEuro(hi)}`;
+  return `${g.name} (+${range.replace(" ", " ")})`;
+}
+
 export function OrderClient({
   menu,
   venueName,
@@ -197,7 +212,7 @@ export function OrderClient({
   return (
     <div className="flex-1 flex flex-col max-w-lg w-full mx-auto min-h-full">
       <div ref={stickyRef} className="sticky top-0 z-30 bg-surface">
-        <header className="bg-white/60 backdrop-blur-xl px-4 pt-3 pb-3 border-b border-line">
+        <header className="bg-glass backdrop-blur-xl px-4 pt-3 pb-3 border-b border-line">
           <div className="flex items-center gap-3">
             <Mark height={44} />
             <div className="min-w-0">
@@ -228,7 +243,7 @@ export function OrderClient({
                     type="button"
                     onClick={() => scrollToCat(c.id)}
                     className={`shrink-0 rounded-full pl-3 pr-4 py-2 text-sm font-semibold border flex items-center gap-2 transition ${
-                      active ? "bg-ink text-white border-ink" : "bg-surface-2 text-ink-2 border-line"
+                      active ? "nav-active border-transparent" : "bg-surface-2 text-ink-2 border-line"
                     }`}
                   >
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
@@ -258,7 +273,7 @@ export function OrderClient({
                 {c.products.map((p) => {
                   const qty = inCart.get(p.id) ?? 0;
                   if (!ordering) {
-                    const extras = p.modifierGroups.flatMap((g) => g.modifiers.map((m) => (m.priceDeltaCents ? `${m.name} +${formatEuro(m.priceDeltaCents)}` : m.name)));
+                    const extras = p.modifierGroups.map(optionSummary);
                     return (
                       <li key={p.id} className="px-4 py-3.5" data-testid="menu-item">
                         <div className="flex items-start gap-3">
@@ -273,7 +288,7 @@ export function OrderClient({
                             onClick={() => setInfoId(infoId === p.id ? null : p.id)}
                             aria-expanded={infoId === p.id}
                             aria-label={`Πληροφορίες ${p.name}`}
-                            className="shrink-0 size-7 rounded-full border border-line bg-white text-xs font-bold text-ink-2"
+                            className="shrink-0 size-7 rounded-full border border-line bg-glass-2 text-xs font-bold text-ink-2"
                           >
                             i
                           </button>
@@ -298,7 +313,7 @@ export function OrderClient({
                           {p.modifierGroups.length > 0 && <div className="text-xs text-ink-3 mt-0.5">με επιλογές ›</div>}
                         </div>
                         {qty > 0 && (
-                          <span className="chip bg-brand text-white num" aria-label={`${qty} στο καλάθι`}>
+                          <span className="chip bg-brand text-on-brand num" aria-label={`${qty} στο καλάθι`}>
                             {qty}
                           </span>
                         )}
@@ -328,7 +343,7 @@ export function OrderClient({
             </div>
             <button type="button" className={`${cart.length ? "btn-primary" : "btn-secondary"} px-6`} onClick={() => setCartOpen(true)}>
               Καλάθι
-              {cartCount > 0 && <span className="chip bg-white/20 text-white num">{cartCount}</span>}
+              {cartCount > 0 && <span className="chip bg-black/15 text-on-brand num">{cartCount}</span>}
             </button>
           </div>
         </div>
@@ -474,8 +489,8 @@ function ProductSheet({ product, onClose, onAdd }: { product: MenuProduct; onClo
               {g.modifiers.map((m) => {
                 const on = (sel[g.id] ?? []).includes(m.id);
                 return (
-                  <button key={m.id} type="button" onClick={() => toggle(g, m.id)} aria-pressed={on} className={`${on ? "btn-primary" : "btn-secondary"} justify-between text-left`}>
-                    <span className="truncate">{m.name}</span>
+                  <button key={m.id} type="button" onClick={() => toggle(g, m.id)} aria-pressed={on} className={`${on ? "btn-primary" : "btn-secondary"} justify-between text-left leading-tight`}>
+                    <span className="min-w-0 break-words">{m.name}</span>
                     {m.priceDeltaCents !== 0 && (
                       <span className="text-xs num opacity-80 shrink-0">
                         {m.priceDeltaCents > 0 ? "+" : ""}

@@ -101,7 +101,7 @@ export function DocsView({ docs, missing, canEdit }: { docs: HygieneDoc[]; missi
               {canEdit && (
                 <li className="px-3 py-2 flex flex-wrap gap-1.5">
                   {kindsOf(g.n).map((k) => (
-                    <button key={k} type="button" className={`chip border ${missing.includes(k) ? "border-warn text-warn bg-warn-soft" : "border-line bg-white"}`} onClick={() => open(k)} data-testid={`hyg-doc-add-${k}`}>
+                    <button key={k} type="button" className={`chip border ${missing.includes(k) ? "border-warn text-warn bg-warn-soft" : "border-line bg-glass-2"}`} onClick={() => open(k)} data-testid={`hyg-doc-add-${k}`}>
                       + {DOC_KINDS[k].label}
                     </button>
                   ))}

@@ -404,7 +404,7 @@ export function TillScreen({
   return (
     <div className="flex-1 flex flex-col min-h-0 lg:flex-none lg:h-[calc(100dvh-49px)] lg:overflow-hidden">
       {/* Γραμμή ταμείου */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 border-b border-line bg-white/50 backdrop-blur-xl">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 border-b border-line bg-glass backdrop-blur-xl">
         <div className="flex items-baseline gap-2 min-w-0">
           <span className="text-lg font-black tracking-tight whitespace-nowrap">{register.name}</span>
           <span className="text-xs text-ink-3 truncate">
@@ -416,7 +416,7 @@ export function TillScreen({
             <button
               type="button"
               data-testid="qr-areas-chip"
-              className="btn btn-sm border bg-white/70 text-ink border-line max-w-[16rem]"
+              className="btn btn-sm border bg-glass-2 text-ink border-line max-w-[16rem]"
               title="Από ποιους χώρους δέχεται παραγγελίες QR αυτό το ταμείο"
               onClick={() => {
                 void refresh();
@@ -457,7 +457,7 @@ export function TillScreen({
               {retrying ? "Επανάληψη…" : `⚠ Αποδείξεις: ${snap.fiscal.count} δεν εκδόθηκαν · Επανάληψη`}
             </button>
           )}
-          <button type="button" className={`btn btn-sm border ${pendingCount ? "bg-warn-soft text-warn border-warn/40" : "bg-white/70 text-ink border-line"}`} onClick={() => setOrdersOpen(true)}>
+          <button type="button" className={`btn btn-sm border ${pendingCount ? "bg-warn-soft text-warn border-warn/40" : "bg-glass-2 text-ink border-line"}`} onClick={() => setOrdersOpen(true)}>
             Προς πληρωμή ({pendingCount})
           </button>
           {readyCount > 0 && (
@@ -488,7 +488,7 @@ export function TillScreen({
         {/* Κατηγορίες: πάντα κάθετη στήλη στο πλάι. Στο κινητό μένει κολλημένη και κυλά μόνη της, δίπλα στα είδη. */}
         <nav
           aria-label="Κατηγορίες"
-          className="flex flex-col gap-1.5 overflow-x-hidden overflow-y-auto p-1.5 lg:p-2 border-r border-line bg-white/40 sticky top-12 self-start max-h-[calc(100dvh-8.5rem)] lg:static lg:self-auto lg:max-h-none z-20 backdrop-blur-xl touch"
+          className="flex flex-col gap-1.5 overflow-x-hidden overflow-y-auto p-1.5 lg:p-2 border-r border-line bg-glass sticky top-12 self-start max-h-[calc(100dvh-8.5rem)] lg:static lg:self-auto lg:max-h-none z-20 backdrop-blur-xl touch"
         >
           <CategoryButton label="Συχνά" color="#b08a3e" active={catId === TOP} onClick={() => setCatId(TOP)} />
           {menu.map((c) => (
@@ -512,7 +512,7 @@ export function TillScreen({
                     disabled={off}
                     onClick={() => tapProduct(p)}
                     aria-label={`${p.name}, ${formatEuro(p.priceCents)}${off ? ", εξαντλήθηκε" : ""}`}
-                    className="card relative w-full h-full p-3 min-h-20 text-left flex flex-col touch transition active:scale-[0.97] border-l-4 disabled:opacity-50 disabled:bg-surface-3 hover:bg-white/80"
+                    className="card relative w-full h-full p-3 min-h-20 text-left flex flex-col touch transition active:scale-[0.97] border-l-4 disabled:opacity-50 disabled:bg-surface-3 hover:bg-glass-2"
                     style={{ borderLeftColor: color }}
                   >
                     <span className="font-semibold leading-snug pr-14">{p.name}</span>
@@ -521,7 +521,7 @@ export function TillScreen({
                       {p.modifierGroups.length > 0 && !off && <span className="text-xs text-ink-3">επιλογές ›</span>}
                     </span>
                     {inCart > 0 && (
-                      <span aria-hidden className="absolute top-2 right-10 min-w-6 h-6 px-1.5 rounded-full bg-brand text-white text-xs font-bold flex items-center justify-center num">
+                      <span aria-hidden className="absolute top-2 right-10 min-w-6 h-6 px-1.5 rounded-full bg-brand text-on-brand text-xs font-bold flex items-center justify-center num">
                         {inCart}
                       </span>
                     )}
@@ -532,7 +532,7 @@ export function TillScreen({
                     aria-label={`Πληροφορίες ${p.name}`}
                     title="Πληροφορίες (περιγραφή, αλλεργιογόνα)"
                     className={`absolute top-1.5 right-1.5 size-8 rounded-full border text-sm font-bold flex items-center justify-center touch ${
-                      p.description || p.allergens.length ? "border-brand/40 bg-brand-soft text-brand-2" : "border-line bg-white/80 text-ink-3"
+                      p.description || p.allergens.length ? "border-brand/40 bg-brand-soft text-brand-2" : "border-line bg-glass-2 text-ink-3"
                     }`}
                   >
                     i
@@ -550,7 +550,7 @@ export function TillScreen({
           aria-label="Καλάθι"
           className={`fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] rounded-t-2xl bg-cream shadow-[0_-20px_60px_rgba(31,42,34,0.3)] flex flex-col transition-transform duration-200 ${
             sheetOpen ? "translate-y-0" : "translate-y-full invisible"
-          } lg:static lg:z-auto lg:max-h-none lg:min-h-0 lg:translate-y-0 lg:visible lg:rounded-none lg:border-l lg:border-line lg:shadow-none lg:bg-white/45`}
+          } lg:static lg:z-auto lg:max-h-none lg:min-h-0 lg:translate-y-0 lg:visible lg:rounded-none lg:border-l lg:border-line lg:shadow-none lg:bg-glass`}
         >
           <div className="lg:hidden flex items-center justify-between px-4 py-2 border-b border-line">
             <span className="font-semibold">{view === "pay" ? "Πληρωμή" : "Καλάθι"}</span>
@@ -623,7 +623,7 @@ export function TillScreen({
                   </label>
                   <input
                     id="till-buzzer"
-                    className="input num text-2xl! font-black text-center px-1! py-1.5! border-amber-500/70! bg-amber-50!"
+                    className="input num text-2xl! font-black text-center px-1! py-1.5! border-amber-500/70! bg-warn-soft!"
                     inputMode="numeric"
                     autoComplete="off"
                     maxLength={3}
@@ -806,7 +806,7 @@ export function TillScreen({
                     </button>
                   )}
                   <button type="button" className="btn-primary btn-lg flex-1 px-3!" disabled={!cart.length} onClick={() => goPay(false)}>
-                    Πληρωμή {cart.length ? formatEuro(total) : ""}
+                    Πληρωμή {cart.length ? <span className="whitespace-nowrap">{formatEuro(total)}</span> : ""}
                   </button>
                 </div>
               </div>
@@ -816,7 +816,7 @@ export function TillScreen({
       </div>
 
       {/* Κινητό: μπάρα καλαθιού */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/85 backdrop-blur-xl border-t border-line px-3 pt-2" style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}>
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-glass-2 backdrop-blur-xl border-t border-line px-3 pt-2" style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}>
         <button
           type="button"
           className={`${cart.length ? "btn-primary" : "btn-secondary"} w-full`}
@@ -980,7 +980,7 @@ function CategoryButton({ label, color, active, onClick }: { label: string; colo
       aria-pressed={active}
       onClick={onClick}
       className={`shrink-0 w-full rounded-xl border px-1.5 py-2.5 lg:px-2 lg:py-3 text-[12px] lg:text-[13px] font-semibold text-left flex items-center gap-1.5 lg:gap-2 transition min-h-12 ${
-        active ? "nav-active border-transparent" : "bg-white/65 text-ink-2 border-white/80 hover:bg-white backdrop-blur-md"
+        active ? "nav-active border-transparent" : "bg-glass-2 text-ink-2 border-edge hover:bg-glass-2 backdrop-blur-md"
       }`}
     >
       <span aria-hidden className="w-1.5 self-stretch min-h-4 rounded-full shrink-0" style={{ backgroundColor: color }} />

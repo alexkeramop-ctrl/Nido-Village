@@ -17,7 +17,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#ece6d8",
+  themeColor: "#060807",
   viewportFit: "cover",
 };
 

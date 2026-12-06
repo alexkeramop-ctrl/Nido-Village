@@ -6,6 +6,7 @@
  */
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { ensureDrinkOptions } from "@/server/services/catalog";
 
 /** Όνομα, τιμή σε λεπτά και (προαιρετικά) ομάδες επιλογών, π.χ. ["fries"] για «Με πατάτες». */
 type Row = [name: string, cents: number, options?: OptionKey[]];
@@ -166,8 +167,11 @@ async function loadMenu(menu: MenuGroup[]): Promise<{ categories: number; produc
   return { categories: newCats, products: newProducts };
 }
 
-export function loadStarterMenu() {
-  return loadMenu(STARTER_MENU);
+/** Βασικό μενού μπαρ· οι καφέδες παίρνουν αμέσως ζάχαρη & γάλα. */
+export async function loadStarterMenu() {
+  const r = await loadMenu(STARTER_MENU);
+  if (r.products) await ensureDrinkOptions();
+  return r;
 }
 
 export function loadKitchenMenu() {

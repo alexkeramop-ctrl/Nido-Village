@@ -55,7 +55,7 @@ export function CustomerChip({
         <div className="flex flex-wrap gap-1" aria-label="Τα συνηθισμένα του">
           <span className="text-xs text-ink-3 self-center">Συνήθως:</span>
           {favorites.map((f) => (
-            <button key={f.id} type="button" className="chip bg-white border border-line text-ink" onClick={() => onAddFavorite(f.id)}>
+            <button key={f.id} type="button" className="chip bg-glass-2 border border-line text-ink" onClick={() => onAddFavorite(f.id)}>
               + {f.name}
             </button>
           ))}
@@ -163,7 +163,7 @@ export function CustomerPicker({ initial, onClose, onPick }: { initial?: Custome
           <ul className="space-y-1 max-h-72 overflow-y-auto">
             {hits.map((h) => (
               <li key={h.id}>
-                <button type="button" className="w-full text-left rounded-xl border border-line bg-white px-3 py-2 hover:bg-surface-3 flex gap-2" onClick={() => pick(h.id)} disabled={busy}>
+                <button type="button" className="w-full text-left rounded-xl border border-line bg-glass-2 px-3 py-2 hover:bg-surface-3 flex gap-2" onClick={() => pick(h.id)} disabled={busy}>
                   <span className="font-semibold flex-1 truncate">{h.name}</span>
                   <span className="num text-ink-3">{h.phone}</span>
                   <span className="num text-xs text-ink-2">⭐ {h.stamps}</span>

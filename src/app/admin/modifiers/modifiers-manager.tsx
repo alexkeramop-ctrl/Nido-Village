@@ -30,9 +30,9 @@ export function ModifiersManager({ groups, categories, links }: { groups: Group[
     run(() => ensureDrinkOptionsAction(), {
       onSuccess: (r) =>
         toast(
-          r.categories.length
-            ? `Ζάχαρη & γάλα σε: ${r.categories.join(", ")}${r.linked ? ` (${r.linked} συνδέσεις)` : " (υπήρχαν ήδη)"}`
-            : "Δεν βρέθηκε κατηγορία καφέδων/ροφημάτων: διάλεξε κατηγορίες από το «Κατηγορίες» κάθε ομάδας.",
+          r.products.length
+            ? `Ζάχαρη & γάλα σε ${r.products.length} ${r.products.length === 1 ? "ρόφημα" : "ροφήματα"}: ${r.products.slice(0, 6).join(", ")}${r.products.length > 6 ? "…" : ""}`
+            : "Όλοι οι καφέδες έχουν ήδη ζάχαρη & γάλα (ή δεν βρέθηκαν καφέδες στο μενού).",
         ),
     });
 

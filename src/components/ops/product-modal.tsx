@@ -58,8 +58,8 @@ export function ProductModal({
               {g.modifiers.map((m) => {
                 const on = (sel[g.id] ?? []).includes(m.id);
                 return (
-                  <button key={m.id} type="button" aria-pressed={on} onClick={() => toggle(g, m.id)} className={`${on ? "btn-primary" : "btn-secondary"} justify-between text-left`}>
-                    <span className="truncate">{m.name}</span>
+                  <button key={m.id} type="button" aria-pressed={on} onClick={() => toggle(g, m.id)} className={`${on ? "btn-primary" : "btn-secondary"} justify-between text-left leading-tight`}>
+                    <span className="min-w-0 break-words">{m.name}</span>
                     {m.priceDeltaCents !== 0 && (
                       <span className="text-xs num opacity-80 shrink-0">
                         {m.priceDeltaCents > 0 ? "+" : ""}
