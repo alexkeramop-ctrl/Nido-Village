@@ -27,6 +27,7 @@ export async function saveProductAction(input: {
   modifierGroupIds: number[];
   description?: string | null;
   allergens?: string[];
+  plasticPieces?: number;
 }) {
   return run(async () => {
     await requireRole("manager", "admin");
@@ -48,6 +49,7 @@ export async function saveProductAction(input: {
       modifierGroupIds: input.modifierGroupIds,
       description: input.description === undefined ? undefined : String(input.description ?? ""),
       allergens: Array.isArray(input.allergens) ? input.allergens.map(String) : undefined,
+      plasticPieces: input.plasticPieces === undefined ? undefined : Number(input.plasticPieces),
     });
     revalidatePath("/admin/menu");
   });

@@ -1,6 +1,7 @@
 /**
  * Παραγγελιοληψία: άνοιγμα τραπεζιού, αποστολή γύρου, ακυρώσεις, KDS.
  */
+import { PLASTIC_FEE } from "@/lib/plastic-fee";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { audit, type DbLike } from "@/server/audit";
@@ -148,6 +149,9 @@ export async function sendRoundTx(tx: DbLike, ctx: SendRoundCtx) {
     course: line.course ?? 1,
     notes: line.notes?.trim() || null,
     status: "sent" as const,
+    // Εισφορά πλαστικών: στιγμιότυπο, ώστε μια μελλοντική αλλαγή του μενού ή του νόμου να μην αλλάζει παλιούς λογαριασμούς.
+    plasticPieces: product.plasticPieces ?? 0,
+    plasticFeeCents: (product.plasticPieces ?? 0) * PLASTIC_FEE.netCentsPerPiece,
     printStationId: resolveStation(product.printStationId ?? product.category.printStationId ?? null),
     sentAt: ctx.now,
   }));

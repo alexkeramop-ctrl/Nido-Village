@@ -19,6 +19,7 @@ type Summary = {
   vat: { ratePct: number; netCents: number; vatCents: number; grossCents: number }[];
   voidsCents: number;
   voidsCount: number;
+  plastic: { pieces: number; netCents: number; vatCents: number };
 };
 type ProductRow = { productId: number; name: string; category: string; qty: number; grossCents: number; costCents: number; marginCents: number; marginPct: number };
 type CategoryRow = { category: string; qty: number; grossCents: number };
@@ -92,6 +93,12 @@ export function ReportsView({
         <Stat label="Άτομα" value={s.covers} sub={<span>ανά άτομο <Money cents={s.perCoverCents} /></span>} />
         <Stat label="Εκπτώσεις" value={<Money cents={s.discountsCents} />} sub={<span>ακυρώσεις: {s.voidsCount} (<Money cents={s.voidsCents} />)</span>} tone={s.voidsCount ? "warn" : undefined} />
       </div>
+      {s.plastic.pieces > 0 && (
+        <p className="card px-4 py-3 text-sm text-ink-2" data-testid="report-plastic">
+          ♻ <b className="text-ink">Εισφορά πλαστικών (ν. 4736/2020):</b> <span className="num">{s.plastic.pieces}</span> τεμάχια · καθαρό <Money cents={s.plastic.netCents} /> + ΦΠΑ{" "}
+          <Money cents={s.plastic.vatCents} />. Είναι μέσα στον τζίρο· το καθαρό ποσό αποδίδεται στην ΑΑΔΕ με τη δήλωση τριμήνου (ο λογιστής).
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Section title="Τζίρος ανά ημέρα">

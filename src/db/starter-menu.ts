@@ -10,7 +10,8 @@ import { ensureDrinkOptions } from "@/server/services/catalog";
 
 /** Όνομα, τιμή σε λεπτά και (προαιρετικά) ομάδες επιλογών, π.χ. ["fries"] για «Με πατάτες». */
 type Row = [name: string, cents: number, options?: OptionKey[]];
-type MenuGroup = { category: string; color: string; station: "bar" | "kitchen"; vat: 13 | 24; items: Row[] };
+/** plastic: τεμάχια πλαστικού μιας χρήσης ανά είδος της ομάδας (εισφορά ν. 4736/2020). */
+type MenuGroup = { category: string; color: string; station: "bar" | "kitchen"; vat: 13 | 24; items: Row[]; plastic?: number };
 
 /** Ομάδες επιλογών του μενού κουζίνας (προαιρετικές, μία επιλογή). */
 export const MENU_OPTIONS = {
@@ -22,11 +23,11 @@ type OptionKey = keyof typeof MENU_OPTIONS;
 /** ΦΠΑ: 13% εστίαση/μη αλκοολούχα, 24% αλκοολούχα. Ο λογιστής επιβεβαιώνει. */
 export const STARTER_MENU: MenuGroup[] = [
   {
-    category: "Καφέδες", color: "#6b4f2a", station: "bar", vat: 13,
-    items: [["Espresso", 250], ["Espresso διπλός", 300], ["Freddo Espresso", 350], ["Cappuccino", 350], ["Cappuccino διπλός", 400], ["Freddo Cappuccino", 380], ["Ελληνικός", 250], ["Ελληνικός διπλός", 300], ["Φραπέ", 300], ["Φίλτρου", 300], ["Latte", 380], ["Americano", 300]],
+    category: "Καφέδες", color: "#6b4f2a", station: "bar", vat: 13, plastic: 1,
+    items: [["Espresso", 230], ["Espresso διπλός", 280], ["Freddo Espresso", 280], ["Cappuccino", 280], ["Cappuccino διπλός", 330], ["Freddo Cappuccino", 330], ["Ελληνικός", 200], ["Ελληνικός διπλός", 250], ["Φραπέ", 280], ["Φίλτρου", 280], ["Latte", 280], ["Americano", 280]],
   },
   {
-    category: "Ροφήματα", color: "#a16207", station: "bar", vat: 13,
+    category: "Ροφήματα", color: "#a16207", station: "bar", vat: 13, plastic: 1,
     items: [["Σοκολάτα ζεστή", 400], ["Σοκολάτα κρύα", 400], ["Τσάι ζεστό", 300], ["Χαμομήλι", 300], ["Φρέσκος χυμός πορτοκάλι", 450], ["Γάλα", 200]],
   },
   {
@@ -153,7 +154,7 @@ async function loadMenu(menu: MenuGroup[]): Promise<{ categories: number; produc
     if (!items.length) continue;
     const inserted = await db
       .insert(schema.products)
-      .values(items.map(([name, cents], i) => ({ categoryId: cat!.id, name, priceCents: cents, vatRateId: vat, sort: existing.length + i + 1 })))
+      .values(items.map(([name, cents], i) => ({ categoryId: cat!.id, name, priceCents: cents, vatRateId: vat, sort: existing.length + i + 1, plasticPieces: group.plastic ?? 0 })))
       .returning({ id: schema.products.id, name: schema.products.name });
     newProducts += inserted.length;
     const links: { productId: number; groupId: number; sort: number }[] = [];

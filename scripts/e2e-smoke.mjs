@@ -438,7 +438,7 @@ try {
     check((await q.locator("[data-testid=menu-item]").count()) > 10, "qr μενού: εμφανίζονται λίγα είδη");
     check((await q.getByRole("button", { name: /Καλάθι/ }).count()) === 0, "qr μενού: εμφανίζεται καλάθι ενώ οι παραγγελίες QR είναι κλειστές");
     const menuText = await text(q.locator("main"));
-    check(menuText.includes("Classic Burger") && menuText.includes("Extras burger (+1,00–1,50 €)"), "qr μενού: λείπει είδος ή η τιμή επιλογής");
+    check(menuText.includes("Classic Burger") && /Extras burger \(\+1,00–1,50\s€\)/.test(menuText), "qr μενού: λείπει είδος ή η τιμή επιλογής");
     await shot(q, "qr-menu");
 
     // Η ίδια παραγγελία στο ταμείο: Classic Burger με Extra τυρί + Coca-Cola = 12,00 € μετρητά, βομβητής 12.

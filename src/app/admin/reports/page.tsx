@@ -46,6 +46,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         vat: summary.vat,
         voidsCents: summary.voidsCents,
         voidsCount: summary.voidsCount,
+        plastic: summary.plastic,
       }}
       byProduct={byProduct}
       byCategory={byCategory}

@@ -178,6 +178,8 @@ export const products = pgTable(
     description: text(),
     /** Αλλεργιογόνα (κλειδιά από το src/lib/allergens.ts). */
     allergens: jsonb().$type<string[]>(),
+    /** Πλαστικά μιας χρήσης ανά τεμάχιο (ποτήρι = 1, ποτήρι + καπάκι = 2): εισφορά ν. 4736/2020 (src/lib/plastic-fee.ts). */
+    plasticPieces: integer().notNull().default(0),
   },
   (t) => [index("products_category_idx").on(t.categoryId)],
 );
@@ -323,6 +325,9 @@ export const orderItems = pgTable(
     voidedAt: ts(),
     voidedBy: integer().references(() => employees.id),
     voidReason: text(),
+    /** Στιγμιότυπο τη στιγμή της πώλησης: πλαστικά ανά τεμάχιο και η εισφορά τους (καθαρή, ανά τεμάχιο είδους). */
+    plasticPieces: integer().notNull().default(0),
+    plasticFeeCents: integer().notNull().default(0),
   },
   (t) => [
     index("order_items_session_idx").on(t.sessionId),

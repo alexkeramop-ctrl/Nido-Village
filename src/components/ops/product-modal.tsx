@@ -117,6 +117,7 @@ export function ProductModal({
               course,
               notes: notes.trim(),
               modifiers: chosen.map((m) => ({ id: m.id, name: m.name, priceDeltaCents: m.priceDeltaCents })),
+              plasticPieces: product.plasticPieces,
             })
           }
         >

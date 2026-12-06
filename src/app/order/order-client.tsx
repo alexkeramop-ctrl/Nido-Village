@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Field, Modal, Money, useToast } from "@/components/ui";
 import { formatEuro } from "@/server/money";
+import { plasticFeeOf } from "@/lib/plastic-fee";
 import type { Menu } from "@/server/services/catalog";
 import type { CartLine } from "@/server/services/ordering";
 import { ContactFooter, type VenueContact } from "@/components/qr/contact";
@@ -22,6 +23,8 @@ type UiLine = {
   qty: number;
   notes: string;
   modifiers: { id: number; name: string; priceDeltaCents: number }[];
+  /** Τεμάχια πλαστικού μιας χρήσης (εισφορά ν. 4736/2020). */
+  plasticPieces?: number;
 };
 
 const MAX_QTY = 20;
@@ -155,7 +158,10 @@ export function OrderClient({
   };
 
   const cartCount = cart.reduce((n, l) => n + l.qty, 0);
-  const cartTotal = cart.reduce((n, l) => n + lineTotal(l), 0);
+  // Εισφορά πλαστικών (ν. 4736/2020): ίδιος υπολογισμός με το ταμείο, ώστε ο πελάτης να βλέπει το ποσό που θα πληρώσει.
+  const plasticFee = plasticFeeOf(cart);
+  const hasPlastic = useMemo(() => menu.some((c) => c.products.some((p) => p.plasticPieces > 0)), [menu]);
+  const cartTotal = cart.reduce((n, l) => n + lineTotal(l), 0) + plasticFee.grossCents;
   const inCart = useMemo(() => {
     const m = new Map<number, number>();
     for (const l of cart) m.set(l.productId, (m.get(l.productId) ?? 0) + l.qty);
@@ -176,7 +182,7 @@ export function OrderClient({
   const tapProduct = (p: MenuProduct) => {
     if (!p.available) return;
     if (p.modifierGroups.length) setConfigProduct(p);
-    else addLine({ productId: p.id, name: p.name, unitPriceCents: p.priceCents, qty: 1, notes: "", modifiers: [] });
+    else addLine({ productId: p.id, name: p.name, unitPriceCents: p.priceCents, qty: 1, notes: "", modifiers: [], plasticPieces: p.plasticPieces });
   };
 
   const changeQty = (key: string, delta: number) => setCart(cart.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, Math.max(1, l.qty + delta)) } : l)));
@@ -211,7 +217,7 @@ export function OrderClient({
 
   return (
     <div className="flex-1 flex flex-col max-w-lg w-full mx-auto min-h-full">
-      <div ref={stickyRef} className="sticky top-0 z-30 bg-surface">
+      <div ref={stickyRef} className="sticky top-0 z-30 bg-[rgba(9,12,11,0.88)] backdrop-blur-xl border-b border-line">
         <header className="bg-glass backdrop-blur-xl px-4 pt-3 pb-3 border-b border-line">
           <div className="flex items-center gap-3">
             <Mark height={44} />
@@ -228,6 +234,11 @@ export function OrderClient({
               ? "Παράγγειλε εδώ και πέρασε από το ταμείο να πληρώσεις. Η ετοιμασία ξεκινά μόλις πληρώσεις και παίρνεις βομβητή."
               : "Παράγγειλε εδώ και πέρασε από το ταμείο να πληρώσεις και να πάρεις βομβητή."}
           </p>
+          {hasPlastic && (
+            <p className="text-[11px] text-ink-3 mt-1" data-testid="qr-plastic-note">
+              ♻ Στα ροφήματα σε ποτήρι μιας χρήσης προστίθεται εισφορά πλαστικού {formatEuro(plasticFeeOf([{ qty: 1, plasticPieces: 1 }]).grossCents)} ανά τεμάχιο (ν. 4736/2020).
+            </p>
+          )}
           {tableMissing && (
             <p className="text-xs font-semibold text-danger mt-1">Το τραπέζι του QR δεν βρέθηκε. Η παραγγελία θα γίνει για παραλαβή από το ταμείο.</p>
           )}
@@ -380,6 +391,12 @@ export function OrderClient({
             </ul>
           )}
 
+          {plasticFee.grossCents > 0 && (
+            <div className="flex items-center justify-between text-sm text-ink-2 border-t border-line pt-3">
+              <span>♻ Εισφορά πλαστικών (ν.4736/2020) · {plasticFee.pieces} τεμ.</span>
+              <Money cents={plasticFee.grossCents} />
+            </div>
+          )}
           <div className="flex items-center justify-between border-t border-line pt-3">
             <span className="text-ink-2">Σύνολο</span>
             <Money cents={cartTotal} className="font-bold text-xl" />
@@ -533,6 +550,7 @@ function ProductSheet({ product, onClose, onAdd }: { product: MenuProduct; onClo
               qty,
               notes: notes.trim(),
               modifiers: chosen.map((m) => ({ id: m.id, name: m.name, priceDeltaCents: m.priceDeltaCents })),
+              plasticPieces: product.plasticPieces,
             })
           }
         >

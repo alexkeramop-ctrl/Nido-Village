@@ -72,9 +72,13 @@ export async function salesSummary(range: DateRange) {
   let covers = 0;
   let voidsCents = 0;
   let voidsCount = 0;
+  const plastic = { pieces: 0, netCents: 0, vatCents: 0 };
   for (const s of sessions) {
     const t = computeTotals(s.items, s.discountCents, s.payments);
     gross += t.totalCents;
+    plastic.pieces += t.plasticFee.pieces;
+    plastic.netCents += t.plasticFee.netCents;
+    plastic.vatCents += t.plasticFee.vatCents;
     discounts += t.discountCents;
     covers += s.covers;
     for (const p of s.payments) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amountCents;
@@ -115,6 +119,8 @@ export async function salesSummary(range: DateRange) {
     vat: [...vat.entries()].sort((a, b) => a[0] - b[0]).map(([ratePct, v]) => ({ ratePct, netCents: v.net, vatCents: v.vat, grossCents: v.gross })),
     voidsCents,
     voidsCount,
+    /** Εισφορά πλαστικών (ν. 4736/2020) της περιόδου: για τη δήλωση τριμήνου στην ΑΑΔΕ. Περιλαμβάνεται στον τζίρο. */
+    plastic,
   };
 }
 

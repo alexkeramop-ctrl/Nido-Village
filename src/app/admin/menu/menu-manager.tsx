@@ -25,6 +25,7 @@ type Product = {
   groupNames: string[];
   description: string | null;
   allergens: string[];
+  plasticPieces: number;
 };
 type Station = { id: number; name: string };
 type VatRate = { id: number; name: string; ratePct: number };
@@ -94,6 +95,7 @@ export function MenuManager({
           modifierGroupIds: v.ints("groupIds"),
           description: v.str("description"),
           allergens: fd.getAll("allergens").map(String),
+          plasticPieces: v.int("plasticPieces"),
         }),
       { success: id ? "Το είδος ενημερώθηκε" : "Το είδος δημιουργήθηκε", onSuccess: () => setProdModal(null) },
     );
@@ -347,6 +349,14 @@ export function MenuManager({
           </Field>
           <Field label="Σειρά">
             <input name="sort" type="number" className="input num" defaultValue={editingProd?.sort ?? 0} />
+          </Field>
+          <Field label="Πλαστικά μιας χρήσης (εισφορά)" hint="Ν. 4736/2020: 0,04 € + ΦΠΑ ανά τεμάχιο, χωριστή γραμμή στην απόδειξη. Το καπάκι που αποσπάται μετρά ως δεύτερο τεμάχιο.">
+            <select name="plasticPieces" className="input" defaultValue={editingProd?.plasticPieces ?? 0} data-testid="plastic-pieces">
+              <option value={0}>Όχι (γυάλινο/κεραμικό, κουτάκι, μπουκάλι)</option>
+              <option value={1}>1 · πλαστικό ποτήρι (≈ 0,05 €)</option>
+              <option value={2}>2 · ποτήρι + καπάκι (≈ 0,10 €)</option>
+              <option value={3}>3 τεμάχια (≈ 0,15 €)</option>
+            </select>
           </Field>
         </div>
         <div className="flex flex-wrap gap-6">

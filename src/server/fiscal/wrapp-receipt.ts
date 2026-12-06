@@ -7,7 +7,10 @@
  *  - Τα σύνολα δεν υπολογίζονται από τη Wrapp: στέλνουμε net_total_amount, vat_total_amount, total_amount, payable_total_amount.
  *  - Ένας τρόπος πληρωμής ανά παραστατικό (payment_method_type: 0 μετρητά, 3 κάρτα, 7 IRIS).
  *  - Η έκπτωση του λογαριασμού μοιράζεται αναλογικά στις γραμμές (όπως και στην ανάλυση ΦΠΑ της εκτύπωσης).
+ *  - Η εισφορά πλαστικών (ν. 4736/2020) μπαίνει ως ξεχωριστή «Γραμμή Τέλους με ΦΠΑ» (rec_type 2, κατηγορία τελών 16):
+ *    το ποσό στην καθαρή αξία της γραμμής, ΦΠΑ 24%, χωρίς έκπτωση. Δεν στέλνεται ξανά ως fees_amount (θα μετρούσε διπλά).
  */
+import { PLASTIC_FEE, type PlasticFee } from "@/lib/plastic-fee";
 
 /** Συντελεστές ΦΠΑ που δέχεται η Wrapp (ο 0 θέλει και κωδικό εξαίρεσης, που δεν χρησιμοποιούμε). */
 const ALLOWED_VAT = new Set([24, 13, 6, 17, 9, 4, 3]);
@@ -46,6 +49,8 @@ export type ReceiptBuildInput = {
   notes?: string | null;
   /** Τιμολόγιο αντί για απόδειξη: τύπος, αγοραστής και email για το PDF. */
   invoice?: { type: InvoiceType; counterpart: WrappCounterpart; emails?: string[] } | null;
+  /** Εισφορά πλαστικών του λογαριασμού (χωριστή γραμμή τέλους). */
+  plasticFee?: PlasticFee | null;
 };
 
 export class ReceiptBuildError extends Error {}
@@ -64,6 +69,10 @@ export type WrappInvoiceLine = {
   subtotal: number;
   classification_category: string;
   classification_type: string;
+  /** Γραμμή τέλους (2 = «Τέλη» / Γραμμή Τέλους με ΦΠΑ). */
+  rec_type?: number;
+  /** Κατηγορία τελών myDATA (16: εισφορά πλαστικών ν. 4736/2020). */
+  fees_category?: number;
 };
 
 export type WrappInvoiceBody = {
@@ -164,6 +173,28 @@ export function buildWrappReceipt(input: ReceiptBuildInput): WrappInvoiceBody {
     });
   });
   if (!lines.length) throw new ReceiptBuildError(inv ? "Το τιμολόγιο δεν έχει είδη με αξία." : "Η απόδειξη δεν έχει είδη με αξία.");
+  const fee = input.plasticFee;
+  if (fee && fee.netCents > 0) {
+    if (!(fee.pieces > 0) || fee.vatCents !== Math.round((fee.netCents * PLASTIC_FEE.vatPct) / 100)) throw new ReceiptBuildError("Λάθος υπολογισμός εισφοράς πλαστικών.");
+    net += fee.netCents;
+    vat += fee.vatCents;
+    lines.push({
+      line_number: lines.length + 1,
+      name: PLASTIC_FEE.label,
+      quantity: fee.pieces,
+      quantity_type: 1,
+      unit_price: eur(fee.netCents / fee.pieces),
+      net_total_price: eur(fee.netCents),
+      vat_rate: PLASTIC_FEE.vatPct,
+      vat_total: eur(fee.vatCents),
+      subtotal: eur(fee.netCents + fee.vatCents),
+      // Δεν είναι έσοδο του καταστήματος (αποδίδεται στο Δημόσιο): πληροφοριακός χαρακτηρισμός χωρίς κωδικό Ε3.
+      classification_category: "category1_95",
+      classification_type: "_",
+      rec_type: PLASTIC_FEE.mydataRecType,
+      fees_category: PLASTIC_FEE.mydataFeeCategory,
+    });
+  }
   const totalCents = net + vat;
   const paidCents = input.payments.reduce((n, p) => n + p.amountCents, 0);
   if (paidCents !== totalCents) throw new ReceiptBuildError(`Οι πληρωμές (${eur(paidCents)} €) δεν ισούνται με το σύνολο της απόδειξης (${eur(totalCents)} €).`);

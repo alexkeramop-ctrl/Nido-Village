@@ -7,7 +7,7 @@ import { useLive } from "@/components/live";
 import { DiscountModal } from "@/components/ops/discount-modal";
 import { ProductModal, type MenuProduct } from "@/components/ops/product-modal";
 import { ProductInfo } from "@/components/ops/product-info";
-import { addLine, cartCount, cartTotal, lineTotal, toCartLines, type UiLine } from "@/components/ops/cart";
+import { addLine, cartCount, cartPlasticFee, cartTotal, lineTotal, toCartLines, type UiLine } from "@/components/ops/cart";
 import { fmtTime } from "@/components/ops/labels";
 import { formatEuro } from "@/server/money";
 import type { TenderInput } from "@/lib/tender";
@@ -60,8 +60,8 @@ function repriceCart(cart: UiLine[], menu: Menu): UiLine[] {
     if (!p) return l;
     const deltas = new Map(p.modifierGroups.flatMap((g) => g.modifiers).map((m) => [m.id, m.priceDeltaCents]));
     const modifiers = l.modifiers.map((m) => ({ ...m, priceDeltaCents: deltas.get(m.id) ?? m.priceDeltaCents }));
-    if (p.priceCents === l.unitPriceCents && modifiers.every((m, i) => m.priceDeltaCents === l.modifiers[i].priceDeltaCents)) return l;
-    return { ...l, unitPriceCents: p.priceCents, modifiers };
+    if (p.priceCents === l.unitPriceCents && p.plasticPieces === (l.plasticPieces ?? 0) && modifiers.every((m, i) => m.priceDeltaCents === l.modifiers[i].priceDeltaCents)) return l;
+    return { ...l, unitPriceCents: p.priceCents, plasticPieces: p.plasticPieces, modifiers };
   });
   return next.some((l, i) => l !== cart[i]) ? next : cart;
 }
@@ -226,7 +226,9 @@ export function TillScreen({
       : null;
   const rewardCents = rewardIdx !== null ? lineTotal({ ...cart[rewardIdx], qty: 1 }) : 0;
   const discountCents = discount && rewardIdx === null ? Math.min(discount.cents, subtotal) : 0;
-  const total = subtotal - discountCents - rewardCents;
+  // Εισφορά πλαστικών (ν. 4736/2020): χωριστή γραμμή, χωρίς έκπτωση· ίδιος υπολογισμός με τον server.
+  const plasticFee = cartPlasticFee(cart);
+  const total = subtotal - discountCents - rewardCents + plasticFee.grossCents;
 
   // Άδειασε το καλάθι (π.χ. αφαίρεση γραμμής-γραμμής): ο επόμενος πελάτης ξεκινά καθαρά, χωρίς έκπτωση/βομβητή/όνομα.
   const [prevCount, setPrevCount] = useState(cart.length);
@@ -254,7 +256,7 @@ export function TillScreen({
     if (unavailable.has(p.id)) return;
     setLastSale(null);
     if (p.modifierGroups.length) setConfigProduct(p);
-    else changeCart((prev) => addLine(prev, { productId: p.id, name: p.name, unitPriceCents: p.priceCents, qty: 1, course: 1, notes: "", modifiers: [] }));
+    else changeCart((prev) => addLine(prev, { productId: p.id, name: p.name, unitPriceCents: p.priceCents, qty: 1, course: 1, notes: "", modifiers: [], plasticPieces: p.plasticPieces }));
   };
   const changeQty = (key: string, delta: number) => changeCart((prev) => prev.map((l) => (l.key === key ? { ...l, qty: Math.min(99, Math.max(1, l.qty + delta)) } : l)));
   const removeLine = (key: string) => changeCart((prev) => prev.filter((l) => l.key !== key));
@@ -595,6 +597,12 @@ export function TillScreen({
                       </div>
                     </>
                   )}
+                  {plasticFee.grossCents > 0 && (
+                    <div className="flex justify-between text-ink-2">
+                      <span>♻ Εισφορά πλαστικών · {plasticFee.pieces} τεμ.</span>
+                      <Money cents={plasticFee.grossCents} />
+                    </div>
+                  )}
                   {canDiscount && (
                     <button type="button" className="btn-secondary btn-sm w-full" disabled={pending} onClick={() => setDiscountOpen(true)}>
                       {discountCents > 0 ? "Αλλαγή έκπτωσης" : "Έκπτωση"}
@@ -787,6 +795,14 @@ export function TillScreen({
                 )}
                 {redeem && rewardIdx === null && cart.length > 0 && customer && (
                   <p className="text-xs text-warn">Δεν υπάρχει στο καλάθι είδος για δώρο (έως {formatEuro(customer.rewardMaxCents)}, από τις κατηγορίες του δώρου).</p>
+                )}
+                {plasticFee.grossCents > 0 && (
+                  <div className="flex items-center justify-between text-sm text-ink-2" data-testid="cart-plastic-fee" title="Εισφορά προστασίας περιβάλλοντος πλαστικών, ν. 4736/2020: 0,04 € ανά τεμάχιο + ΦΠΑ 24%">
+                    <span>
+                      ♻ Εισφορά πλαστικών · <span className="num">{plasticFee.pieces}</span> τεμ.
+                    </span>
+                    <Money cents={plasticFee.grossCents} />
+                  </div>
                 )}
                 <div className="flex items-center justify-between">
                   <span className="text-ink-2">

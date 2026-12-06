@@ -364,7 +364,8 @@ export async function seedDemo(db: Db): Promise<boolean> {
   ]);
 
   // Το demo έχει ήδη ζάχαρη & γάλα στους καφέδες: δεν τρέχει η αυτόματη πρώτη ρύθμιση.
-  await db.insert(schema.settings).values({ key: "drink_options_installed", value: { seed: true } });
+  // Οι αλλαγές «μίας φοράς» του live (τιμές καφέδων, εισφορά πλαστικών) δεν αφορούν το demo: τα tests έχουν δικά τους ποσά.
+  await db.insert(schema.settings).values(["drink_options_installed", "patch_coffee_prices_2026_12", "patch_plastic_drinks_v1"].map((key) => ({ key, value: { seed: true } })));
   await db.insert(schema.settings).values({
     key: "venue",
     value: { venueName: "Nido Village", vatNumber: "", taxOffice: "", address: "Βασιλικά Θέρμης, 57006", phone: "694 627 3127", courses: 1 },

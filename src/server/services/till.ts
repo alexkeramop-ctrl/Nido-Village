@@ -219,7 +219,7 @@ export async function quickSale(input: QuickSaleInput, employee: TillEmployee, o
   }
   // Ίδιος υπολογισμός με λογαριασμούς και αναφορές (ΦΠΑ ανά συντελεστή, αναλογική έκπτωση).
   const totals = computeTotals(
-    resolved.map(({ line, product, mods }) => ({ qty: line.qty, unitPriceCents: product.priceCents, status: "sent", vatRatePct: product.vatRate.ratePct, modifiers: mods })),
+    resolved.map(({ line, product, mods }) => ({ qty: line.qty, unitPriceCents: product.priceCents, status: "sent", vatRatePct: product.vatRate.ratePct, modifiers: mods, plasticPieces: product.plasticPieces })),
     wanted,
     [],
   );
@@ -415,7 +415,7 @@ export async function deliveryOrder(input: DeliveryInput, employee: TillEmployee
   const round = await loadRoundContext(db, lines);
   const resolved = resolveLines(lines, round.products);
   const totals = computeTotals(
-    resolved.map(({ line, product, mods }) => ({ qty: line.qty, unitPriceCents: product.priceCents, status: "sent", vatRatePct: product.vatRate.ratePct, modifiers: mods })),
+    resolved.map(({ line, product, mods }) => ({ qty: line.qty, unitPriceCents: product.priceCents, status: "sent", vatRatePct: product.vatRate.ratePct, modifiers: mods, plasticPieces: product.plasticPieces })),
     0,
     [],
   );

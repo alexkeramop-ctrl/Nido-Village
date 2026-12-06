@@ -15,6 +15,7 @@ import { billTicket, receiptTicket, type BillLine, type VatBreakdown } from "@/s
 import { getSettings } from "./settings";
 import { logoImage } from "@/server/printing/logo";
 import { releaseHeldOrdersTx } from "./held-orders";
+import { plasticFeeOf, PLASTIC_FEE, type PlasticFee } from "@/lib/plastic-fee";
 
 type ItemWithMods = {
   qty: number;
@@ -22,6 +23,9 @@ type ItemWithMods = {
   status: string;
   vatRatePct: string | number;
   modifiers: { priceDeltaCents: number }[];
+  /** Εισφορά πλαστικών (ν. 4736/2020): τεμάχια και καθαρή εισφορά ανά τεμάχιο είδους. */
+  plasticPieces?: number | null;
+  plasticFeeCents?: number | null;
 };
 
 export function lineTotalCents(i: ItemWithMods): number {
@@ -30,15 +34,23 @@ export function lineTotalCents(i: ItemWithMods): number {
 }
 
 export type Totals = {
+  /** Άθροισμα ειδών (χωρίς την εισφορά πλαστικών). */
   subtotalCents: number;
   discountCents: number;
+  /** Πληρωτέο: είδη − έκπτωση + εισφορά πλαστικών. */
   totalCents: number;
   paidCents: number;
   dueCents: number;
+  /** ΦΠΑ ανά συντελεστή· ο ΦΠΑ της εισφοράς είναι μέσα στο 24%. */
   vat: VatBreakdown;
+  /** Εισφορά πλαστικών: χωριστή γραμμή, χωρίς έκπτωση. */
+  plasticFee: PlasticFee;
 };
 
-/** Υπολογισμός συνόλων. Η έκπτωση κατανέμεται αναλογικά στις κατηγορίες ΦΠΑ. */
+/**
+ * Υπολογισμός συνόλων. Η έκπτωση κατανέμεται αναλογικά στις κατηγορίες ΦΠΑ των ειδών· η εισφορά πλαστικών
+ * προστίθεται στο τέλος (δεν εκπίπτει) με τον δικό της ΦΠΑ 24%, υπολογισμένο από το καθαρό της ποσό.
+ */
 export function computeTotals(items: ItemWithMods[], discountCents: number, payments: { amountCents: number }[]): Totals {
   const live = items.filter((i) => i.status !== "voided");
   const subtotal = live.reduce((n, i) => n + lineTotalCents(i), 0);
@@ -60,8 +72,21 @@ export function computeTotals(items: ItemWithMods[], discountCents: number, paym
     const v = vatIncludedCents(g, rate);
     vat.push({ ratePct: rate, grossCents: g, vatCents: v, netCents: g - v });
   });
+  const fee = plasticFeeOf(live);
+  if (fee.grossCents) {
+    const row = vat.find((v) => v.ratePct === PLASTIC_FEE.vatPct);
+    if (row) {
+      row.grossCents += fee.grossCents;
+      row.vatCents += fee.vatCents;
+      row.netCents += fee.netCents;
+    } else {
+      vat.push({ ratePct: PLASTIC_FEE.vatPct, grossCents: fee.grossCents, vatCents: fee.vatCents, netCents: fee.netCents });
+      vat.sort((a, b) => a.ratePct - b.ratePct);
+    }
+  }
+  const grand = total + fee.grossCents;
   const paid = payments.reduce((n, p) => n + p.amountCents, 0);
-  return { subtotalCents: subtotal, discountCents: discount, totalCents: total, paidCents: paid, dueCents: total - paid, vat };
+  return { subtotalCents: subtotal, discountCents: discount, totalCents: grand, paidCents: paid, dueCents: grand - paid, vat, plasticFee: fee };
 }
 
 export async function getSessionDetail(sessionId: number) {
@@ -124,6 +149,7 @@ export async function printBill(sessionId: number, employeeId: number) {
     lines: billLines(s.items),
     subtotalCents: s.totals.subtotalCents,
     discountCents: s.totals.discountCents,
+    plasticFee: s.totals.plasticFee,
     totalCents: s.totals.totalCents,
     vat: s.totals.vat,
     sessionId: s.id,
@@ -327,6 +353,7 @@ export async function issueReceiptForSession(sessionId: number, employeeId: numb
         lines: billLines(s.items),
         subtotalCents: s.totals.subtotalCents,
         discountCents: s.totals.discountCents,
+        plasticFee: s.totals.plasticFee,
         totalCents: s.totals.totalCents,
         vat: s.totals.vat,
         sessionId,
@@ -381,6 +408,7 @@ export async function printReceipt(s: SessionDetail, row: typeof schema.fiscalDo
     lines: billLines(s.items),
     subtotalCents: s.totals.subtotalCents,
     discountCents: s.totals.discountCents,
+    plasticFee: s.totals.plasticFee,
     totalCents: s.totals.totalCents,
     vat: s.totals.vat,
     sessionId: s.id,

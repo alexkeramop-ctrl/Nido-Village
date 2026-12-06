@@ -4,6 +4,7 @@
 import { Ticket, type TicketDoc } from "./ticket";
 import type { TicketImage } from "./logo";
 import { formatEuro } from "@/server/money";
+import { PLASTIC_FEE, type PlasticFee } from "@/lib/plastic-fee";
 
 const ATHENS = "Europe/Athens";
 
@@ -196,11 +197,27 @@ export type BillInput = {
   lines: BillLine[];
   subtotalCents: number;
   discountCents: number;
+  /** Εισφορά πλαστικών (ν. 4736/2020): χωριστή γραμμή πριν από το σύνολο. */
+  plasticFee?: PlasticFee | null;
   totalCents: number;
   vat: VatBreakdown;
   sessionId: number;
   logo?: TicketImage | null;
 };
+
+/**
+ * Υποσύνολο, έκπτωση και εισφορά πλαστικών πάνω από το ΣΥΝΟΛΟ. Η εισφορά γράφεται διακριτά και ευανάγνωστα
+ * (τεμάχια × 0,04 € + ΦΠΑ 24%), όπως ζητά η ΑΑΔΕ για τα παραστατικά.
+ */
+function totalsBlock(t: Ticket, i: BillInput) {
+  const fee = i.plasticFee?.grossCents ? i.plasticFee : null;
+  if (i.discountCents > 0 || fee) t.row("Υποσύνολο", formatEuro(i.subtotalCents));
+  if (i.discountCents > 0) t.row("Έκπτωση", `-${formatEuro(i.discountCents)}`);
+  if (fee) {
+    t.row(`${PLASTIC_FEE.short} (${fee.pieces} τεμ.)`, formatEuro(fee.grossCents));
+    t.text(`  ν.4736/2020: ${fee.pieces} x ${formatEuro(PLASTIC_FEE.netCentsPerPiece)} + ΦΠΑ ${PLASTIC_FEE.vatPct}%`);
+  }
+}
 
 export function billTicket(i: BillInput): TicketDoc {
   const t = new Ticket();
@@ -215,10 +232,7 @@ export function billTicket(i: BillInput): TicketDoc {
     for (const m of l.modifiers) t.text(`     + ${m}`);
   }
   t.hr();
-  if (i.discountCents > 0) {
-    t.row("Υποσύνολο", formatEuro(i.subtotalCents));
-    t.row("Έκπτωση", `-${formatEuro(i.discountCents)}`);
-  }
+  totalsBlock(t, i);
   t.row("ΣΥΝΟΛΟ", formatEuro(i.totalCents), { bold: true, size: 2 });
   t.hr();
   for (const v of i.vat) t.row(`ΦΠΑ ${v.ratePct}% (καθ. ${formatEuro(v.netCents)})`, formatEuro(v.vatCents));
@@ -277,10 +291,7 @@ export function receiptTicket(i: ReceiptInput): TicketDoc {
     for (const m of l.modifiers) t.text(`     + ${m}`);
   }
   t.hr();
-  if (i.discountCents > 0) {
-    t.row("Υποσύνολο", formatEuro(i.subtotalCents));
-    t.row("Έκπτωση", `-${formatEuro(i.discountCents)}`);
-  }
+  totalsBlock(t, i);
   t.row("ΣΥΝΟΛΟ", formatEuro(i.totalCents), { bold: true, size: 2 });
   for (const v of i.vat) t.row(`ΦΠΑ ${v.ratePct}% καθ. ${formatEuro(v.netCents)}`, formatEuro(v.vatCents));
   t.hr();

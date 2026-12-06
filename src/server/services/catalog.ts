@@ -1,7 +1,9 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { emit } from "@/server/events";
+import { audit } from "@/server/audit";
 import { cleanAllergens } from "@/lib/allergens";
+import { normalizePlasticPieces } from "@/lib/plastic-fee";
 
 export async function listVatRates() {
   const db = await getDb();
@@ -94,9 +96,12 @@ export async function upsertProduct(input: {
   modifierGroupIds?: number[];
   description?: string | null;
   allergens?: string[] | null;
+  /** Πλαστικά μιας χρήσης ανά τεμάχιο (εισφορά ν. 4736/2020). */
+  plasticPieces?: number;
 }) {
   const db = await getDb();
   const values = {
+    ...(input.plasticPieces !== undefined ? { plasticPieces: normalizePlasticPieces(input.plasticPieces) } : {}),
     ...(input.description !== undefined ? { description: input.description?.trim().slice(0, 500) || null } : {}),
     ...(input.allergens !== undefined ? { allergens: input.allergens ? cleanAllergens(input.allergens) : null } : {}),
     categoryId: input.categoryId,
@@ -225,6 +230,8 @@ export async function getMenu() {
       description: p.description ?? null,
       allergens: cleanAllergens(p.allergens) as string[],
       ingredients: ingredientsOf.get(p.id) ?? [],
+      /** Τεμάχια πλαστικού μιας χρήσης (εισφορά ν. 4736/2020). */
+      plasticPieces: p.plasticPieces,
       modifierGroups: p.modifierGroups
         .filter((pg) => pg.group.active)
         .map((pg) => ({
@@ -453,22 +460,85 @@ export async function ensureDrinkOptions(): Promise<{ createdGroups: string[]; p
   return { createdGroups, products: [...new Set(wanted.map((w) => w.name))], linked: wanted.length };
 }
 
-let drinkOptionsChecked = false;
+/* ------------------------- Μία φορά ανά εγκατάσταση ------------------------- */
+
+/** Οι τιμές καφέδων του Δεκεμβρίου 2026 (ό,τι δεν αναφέρεται ρητά: 2,80 €). */
+export const COFFEE_PRICES_2026_12: Record<string, number> = {
+  Espresso: 230,
+  "Espresso διπλός": 280,
+  "Freddo Espresso": 280,
+  Cappuccino: 280,
+  "Cappuccino διπλός": 330,
+  "Freddo Cappuccino": 330,
+  Ελληνικός: 200,
+  "Ελληνικός διπλός": 250,
+  Φραπέ: 280,
+  Φίλτρου: 280,
+  Latte: 280,
+  Americano: 280,
+};
+
+/** Κατηγορίες καφέδων/ροφημάτων για την εισφορά πλαστικών (όχι «Αναψυκτικά & Τσάι»: κουτάκια και μπουκάλια). */
+const isCupCategory = (name: string) => /καφ|ροφημ|coffee/.test(plain(name));
+
+/** Τρέχει μια αλλαγή δεδομένων ΜΙΑ φορά: σημάδι στις ρυθμίσεις (insert-on-conflict, ώστε δύο συσκευές να μην την τρέξουν μαζί). */
+async function once(key: string, fn: () => Promise<Record<string, unknown> | void>) {
+  const db = await getDb();
+  if (await db.query.settings.findFirst({ where: eq(schema.settings.key, key), columns: { key: true } })) return;
+  const won = await db
+    .insert(schema.settings)
+    .values({ key, value: { at: new Date().toISOString() } })
+    .onConflictDoNothing()
+    .returning({ key: schema.settings.key });
+  if (!won.length) return;
+  const result = await fn();
+  if (result) await db.update(schema.settings).set({ value: { at: new Date().toISOString(), ...result } }).where(eq(schema.settings.key, key));
+}
+
+/** Νέες τιμές στους καφέδες (ανά όνομα)· κάθε αλλαγή γράφεται στο Ιστορικό ενεργειών. */
+export async function applyCoffeePrices2026(): Promise<{ changed: { name: string; from: number; to: number }[] }> {
+  const db = await getDb();
+  const wanted = new Map(Object.entries(COFFEE_PRICES_2026_12).map(([n, c]) => [plain(n), c]));
+  const rows = await db.query.products.findMany({ where: eq(schema.products.active, true) });
+  const changed: { name: string; from: number; to: number }[] = [];
+  for (const p of rows) {
+    const to = wanted.get(plain(p.name).replace(/\s+/g, " ").trim());
+    if (to === undefined || to === p.priceCents) continue;
+    await db.update(schema.products).set({ priceCents: to }).where(eq(schema.products.id, p.id));
+    await audit(db, null, "price_change", "product", p.id, { name: p.name, fromCents: p.priceCents, toCents: to, reason: "Τιμές καφέδων Δεκ. 2026" });
+    changed.push({ name: p.name, from: p.priceCents, to });
+  }
+  if (changed.length) emit({ type: "catalog.changed" });
+  return { changed };
+}
+
+/** Ένα πλαστικό ποτήρι στους καφέδες και τα ροφήματα (όσα δεν έχουν ήδη ρύθμιση). */
+export async function applyPlasticToDrinks(): Promise<{ products: string[] }> {
+  const db = await getDb();
+  const rows = await db.query.products.findMany({ where: eq(schema.products.active, true), with: { category: true } });
+  const pick = rows.filter((p) => p.plasticPieces === 0 && (isCupCategory(p.category.name) || drinkKind(p.name) !== null));
+  if (pick.length) {
+    await db.update(schema.products).set({ plasticPieces: 1 }).where(inArray(schema.products.id, pick.map((p) => p.id)));
+    await audit(db, null, "plastic_fee.setup", "product", null, { products: pick.map((p) => p.name), pieces: 1 });
+    emit({ type: "catalog.changed" });
+  }
+  return { products: pick.map((p) => p.name) };
+}
+
+let catalogPrepared = false;
 /**
- * Μία φορά ανά εγκατάσταση (στο πρώτο άνοιγμα του μενού): ζάχαρη & γάλα στους καφέδες, χωρίς να πατήσει κανείς κουμπί.
- * Αν ο υπεύθυνος αφαιρέσει μετά μια επιλογή από κάποιο είδος, δεν ξαναμπαίνει μόνη της (μόνο με το κουμπί).
+ * Στο πρώτο άνοιγμα του μενού μετά από αναβάθμιση, μία φορά ανά εγκατάσταση:
+ *  - ζάχαρη & γάλα στους καφέδες,
+ *  - οι τιμές καφέδων του Δεκ. 2026,
+ *  - ένα πλαστικό ποτήρι (εισφορά ν. 4736/2020) στους καφέδες και τα ροφήματα.
+ * Ό,τι αλλάξει μετά ο υπεύθυνος στο Μενού δεν ξαναγράφεται.
  */
 export async function ensureDrinkOptionsInstalled(): Promise<void> {
-  if (drinkOptionsChecked) return;
-  const db = await getDb();
-  const KEY = "drink_options_installed";
-  if (!(await db.query.settings.findFirst({ where: eq(schema.settings.key, KEY), columns: { key: true } }))) {
-    const won = await db
-      .insert(schema.settings)
-      .values({ key: KEY, value: { at: new Date().toISOString() } })
-      .onConflictDoNothing()
-      .returning({ key: schema.settings.key });
-    if (won.length) await ensureDrinkOptions();
-  }
-  drinkOptionsChecked = true;
+  if (catalogPrepared) return;
+  await once("drink_options_installed", async () => {
+    await ensureDrinkOptions();
+  });
+  await once("patch_coffee_prices_2026_12", async () => ({ changed: (await applyCoffeePrices2026()).changed.length }));
+  await once("patch_plastic_drinks_v1", async () => ({ products: (await applyPlasticToDrinks()).products.length }));
+  catalogPrepared = true;
 }
