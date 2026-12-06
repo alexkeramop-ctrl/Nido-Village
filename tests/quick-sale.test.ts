@@ -5,9 +5,9 @@ import { getDb, schema } from "@/db";
 import { seeded, employeeByName, productByName, ingredientByName, modifierByName } from "./helpers";
 import { closeRegisterShift, listRegisters, openRegisterShift, shiftSummary } from "@/server/services/registers";
 import { quickSale, topProducts, type TillEmployee } from "@/server/services/till";
-import { bumpOrder, getKdsTickets } from "@/server/services/ordering";
+import { getKdsTickets } from "@/server/services/ordering";
 import { getSessionDetail } from "@/server/services/billing";
-import { getPublicOrder, listPickupBoard, listReadyForPickup, markPickedUp } from "@/server/services/public-order";
+import { getPublicOrder, listPickupBoard, markPickedUp } from "@/server/services/public-order";
 import { num } from "@/server/money";
 
 let cashier: TillEmployee;
@@ -255,37 +255,23 @@ describe("γρήγορη πώληση ταμείου", () => {
     expect((await getSessionDetail(free.sessionId))!.status).toBe("closed");
   });
 
-  it("βομβητής: δεν δίνεται δύο φορές όσο ετοιμάζεται, ελευθερώνεται όταν η παραγγελία είναι έτοιμη", async () => {
+  it("βομβητής: χωρίς οθόνη κουζίνας ξαναδίνεται από το ταμείο· η προηγούμενη παραγγελία σημειώνεται παραδομένη", async () => {
     const sale = { cashSessionId: shift1, lines: [{ productId: cola.id, qty: 1 }] };
-    const before = await counts();
-    // Ο 12 είναι ακόμη στην πρώτη παραγγελία (ετοιμάζεται).
-    await expect(quickSale({ ...sale, clientRef: ref(), buzzerNo: 12, tender: { cashCents: 0, cardCents: 250 } }, cashier)).rejects.toThrow(/Ο βομβητής 12 είναι ακόμη σε χρήση/);
-    expect(await counts()).toEqual(before);
-
     const first = (await getKdsTickets()).find((t) => t.buzzerNo === 12)!;
-    // Ο πίνακας παραλαβών δείχνει τον βομβητή όσο ετοιμάζεται.
-    const board = await listPickupBoard();
-    expect(board.find((b) => b.sessionId === first.sessionId)).toMatchObject({ buzzerNo: 12, status: "received", paid: true });
-    // Πωλήσεις χωρίς βομβητή δεν γεμίζουν τον πίνακα.
-    expect(board.every((b) => b.buzzerNo !== null)).toBe(true);
-
-    await bumpOrder(first.orderId); // «ΕΤΟΙΜΟ» = χτυπά ο βομβητής
-    expect((await listPickupBoard()).find((b) => b.sessionId === first.sessionId)?.status).toBe("ready");
-    expect((await listReadyForPickup()).map((r) => r.name)).toContain("Βομβητής 12");
-
-    // Ο βομβητής γύρισε στο ταμείο και ξαναδίνεται: η προηγούμενη παραγγελία σημειώνεται παραδομένη.
+    // Κανείς δεν πάτησε «ΕΤΟΙΜΟ» (δεν υπάρχει οθόνη): ο βομβητής γύρισε στο ταμείο, άρα δίνεται ξανά.
     const next = await quickSale({ ...sale, clientRef: ref(), buzzerNo: 12, tender: { cashCents: 0, cardCents: 250 } }, cashier);
     expect(next.buzzerNo).toBe(12);
     const old = (await getSessionDetail(first.sessionId))!;
     expect(old.pickedUpAt).not.toBeNull();
     expect(old.items.every((i) => i.status === "served")).toBe(true);
-    const boardAfter = await listPickupBoard();
-    expect(boardAfter.find((b) => b.sessionId === first.sessionId)).toBeUndefined();
-    expect(boardAfter.find((b) => b.sessionId === next.sessionId)).toMatchObject({ buzzerNo: 12, status: "received" });
-
-    // «Παραδόθηκε» από το ταμείο/κουζίνα.
-    await markPickedUp(next.sessionId);
-    expect((await listPickupBoard()).find((b) => b.sessionId === next.sessionId)).toBeUndefined();
+    const board = await listPickupBoard();
+    expect(board.find((b) => b.sessionId === first.sessionId)).toBeUndefined();
+    expect(board.find((b) => b.sessionId === next.sessionId)).toMatchObject({ buzzerNo: 12, status: "received" });
+    // Ξανά ο ίδιος: πάλι περνά.
+    const third = await quickSale({ ...sale, clientRef: ref(), buzzerNo: 12, tender: { cashCents: 0, cardCents: 250 } }, cashier);
+    expect((await getSessionDetail(next.sessionId))!.pickedUpAt).not.toBeNull();
+    await markPickedUp(third.sessionId);
+    expect((await listPickupBoard()).find((b) => b.sessionId === third.sessionId)).toBeUndefined();
     expect(await getPublicOrder("")).toBeNull();
   });
 

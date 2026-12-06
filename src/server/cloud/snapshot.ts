@@ -21,7 +21,8 @@ export type Snapshot = {
   topProducts30: Awaited<ReturnType<typeof salesByProduct>>;
   byCategory30: Awaited<ReturnType<typeof salesByCategory>>;
   byEmployee30: Awaited<ReturnType<typeof salesByEmployee>>;
-  live: { openSessions: number; openCents: number; pendingKitchen: number };
+  /** pendingKitchen: μόνο σε παλιά στιγμιότυπα (υπήρχε όσο είχε οθόνη κουζίνας). */
+  live: { openSessions: number; openCents: number; pendingKitchen?: number };
   stock: { lowCount: number; valueCents: number; low: { name: string; stock: number; min: number; unit: string }[] };
   printers: { name: string; ok: boolean; lastError: string | null }[];
   events?: { date: string; startTime: string; title: string; type: string; guests: number; status: string; area: string | null }[];
@@ -58,7 +59,7 @@ export async function computeSnapshot(): Promise<Snapshot> {
     topProducts30: top.slice(0, 20),
     byCategory30: cat,
     byEmployee30: emp,
-    live: { openSessions: dash.openSessions, openCents: dash.openCents, pendingKitchen: dash.pendingKitchen },
+    live: { openSessions: dash.openSessions, openCents: dash.openCents },
     stock: {
       lowCount: low.length,
       valueCents: ings.reduce((n, i) => n + i.stockValueCents, 0),

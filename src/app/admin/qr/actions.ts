@@ -25,7 +25,6 @@ export async function markReadyAction(sessionId: number): Promise<ActionResult> 
     await markSessionReady(sessionId);
     revalidatePath("/admin/qr");
     revalidatePath("/cashier");
-    revalidatePath("/kds");
     return undefined;
   });
 }

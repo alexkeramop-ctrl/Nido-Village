@@ -194,11 +194,7 @@ export async function todayDashboard() {
     with: { items: { with: { modifiers: true } }, payments: true },
   });
   const openCents = open.reduce((n, s) => n + computeTotals(s.items, s.discountCents, s.payments).totalCents, 0);
-  const pendingKitchen = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(schema.orderItems)
-    .where(inArray(schema.orderItems.status, ["sent", "preparing"]));
-  return { today, summary, openSessions: open.length, openCents, pendingKitchen: pendingKitchen[0]?.n ?? 0 };
+  return { today, summary, openSessions: open.length, openCents };
 }
 
 export async function listAudit(limit = 100) {

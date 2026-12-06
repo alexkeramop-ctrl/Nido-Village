@@ -331,16 +331,10 @@ try {
     await salesCount(++saleNo);
   });
 
-  await step("Ταμείο: βομβητής σε χρήση, μετά πώληση με κάρτα και βομβητή 8", async () => {
+  await step("Ταμείο: πώληση με κάρτα και βομβητή 8", async () => {
     await tap("Αναψυκτικά", "Νερό 500ml");
     await tap("Παγωτά", "Παγωτό ξυλάκι");
     const c = cart();
-    await c.locator("#till-buzzer").fill("7");
-    await c.getByRole("button", { name: `Πληρωμή ${euro(300)}` }).click();
-    await payMode(c, "Κάρτα");
-    await c.getByRole("button", { name: "Ολοκλήρωση" }).click();
-    await expectToast(cashier, "Ο βομβητής 7 είναι ακόμη σε χρήση", "ταμείο");
-    await c.getByRole("button", { name: "‹ Καλάθι" }).click();
     await c.locator("#till-buzzer").fill("8");
     await c.getByRole("button", { name: `Πληρωμή ${euro(300)}` }).click();
     await payMode(c, "Κάρτα");
@@ -396,42 +390,7 @@ try {
     await m.getByRole("button", { name: "Κλείσιμο", exact: true }).click();
   });
 
-  await step("Κουζίνα: βομβητές 7 και 8 (ΕΤΟΙΜΟ, οθόνη παραλαβών, Παραδόθηκε)", async () => {
-    await visit(kitchen, "/kds");
-    // Το delivery είναι στην κουζίνα ως DELIVERY με το όνομα του πελάτη.
-    check((await text(kitchen.locator("main"))).includes("Βασίλης Δοκιμή"), "kds: δεν φαίνεται η παραγγελία delivery");
-    // Η κουζίνα ενημερώνεται μόνη της (ζωντανά ή κάθε 5″).
-    const t7 = kitchen.locator("article").filter({ has: kitchen.locator('[aria-label="Βομβητής 7"]') });
-    await t7.waitFor({ timeout: 20000 });
-    const k7 = await text(t7);
-    check(k7.includes("ΤΑΜΕΙΟ") && k7.includes("Freddo Espresso") && k7.includes("Classic Burger") && k7.includes("Μέτριος"), "kds: λάθος περιεχόμενο για τον βομβητή 7");
-    await shot(kitchen, "kds-buzzers");
-    await t7.getByRole("button", { name: "Έτοιμο, βομβητής 7" }).click();
-    await expectToast(kitchen, "🔔 Χτύπα τον βομβητή 7", "kds");
-    const t8 = kitchen.locator("article").filter({ has: kitchen.locator('[aria-label="Βομβητής 8"]') });
-    await t8.getByRole("button", { name: "Έτοιμο, βομβητής 8" }).click();
-    await expectToast(kitchen, "🔔 Χτύπα τον βομβητή 8", "kds");
-    const ready = kitchen.locator('section[aria-labelledby="kds-ready"]');
-    await ready.getByRole("button", { name: "Παραδόθηκε: Βομβητής 8" }).waitFor();
-    await shot(kitchen, "kds-ready");
-
-    await visit(kitchen, "/pickup");
-    const col = kitchen.locator('section[data-column="ready"]');
-    for (const n of [7, 8]) check((await col.locator(`[aria-label="Βομβητής ${n}"]`).count()) === 1, `pickup: ο βομβητής ${n} δεν είναι στις «ΕΤΟΙΜΕΣ»`);
-    await shot(kitchen, "pickup-board");
-
-    await visit(kitchen, "/kds");
-    await kitchen.getByRole("button", { name: "Παραδόθηκε: Βομβητής 7" }).click();
-    await kitchen.getByRole("button", { name: "Παραδόθηκε: Βομβητής 7" }).waitFor({ state: "detached" });
-
-    // Το ταμείο βλέπει την έτοιμη παραγγελία χωρίς ανανέωση σελίδας και την παραδίδει.
-    await cashier.getByRole("button", { name: "Έτοιμες (1)" }).click({ timeout: 20000 });
-    await modal(cashier).getByRole("button", { name: "Παραδόθηκε: Βομβητής 8" }).click();
-    await modal(cashier).getByText("Καμία έτοιμη παραγγελία δεν περιμένει.").waitFor();
-    await modal(cashier).getByRole("button", { name: "Κλείσιμο", exact: true }).click();
-  });
-
-  await step("QR μενού: το κινητό δείχνει μόνο το μενού· η παραγγελία γίνεται στο ταμείο (βομβητής 12), κουζίνα, παραλαβή", async () => {
+  await step("QR μενού: το κινητό δείχνει μόνο το μενού· η παραγγελία γίνεται στο ταμείο (βομβητής 12)", async () => {
     const q = customer;
     await visit(q, "/order");
     await q.getByRole("heading", { name: "Μενού" }).waitFor();
@@ -453,19 +412,6 @@ try {
     await waitText(c.locator("[data-testid=last-sale]"), ["Βομβητής 12", euro(1200)], "ταμείο: λάθος σύνοψη πώλησης βομβητή 12");
     await salesCount(++saleNo);
 
-    const t12 = kitchen.locator("article").filter({ has: kitchen.locator('[aria-label="Βομβητής 12"]') });
-    await t12.waitFor({ timeout: 20000 });
-    check(!(await text(t12)).includes("ΔΕΝ ΕΧΕΙ ΠΛΗΡΩΘΕΙ"), "kds: η πληρωμένη πώληση φαίνεται απλήρωτη");
-    await t12.getByRole("button", { name: "Έτοιμο, βομβητής 12" }).click();
-    await expectToast(kitchen, "🔔 Χτύπα τον βομβητή 12", "kds βομβητής 12");
-
-    await visit(kitchen, "/pickup");
-    check((await kitchen.locator('section[data-column="ready"] [aria-label="Βομβητής 12"]').count()) === 1, "pickup: ο βομβητής 12 δεν είναι στις «ΕΤΟΙΜΕΣ»");
-
-    await cashier.getByRole("button", { name: "Έτοιμες (1)" }).click({ timeout: 20000 });
-    await modal(cashier).getByRole("button", { name: "Παραδόθηκε: Βομβητής 12" }).click();
-    await modal(cashier).getByText("Καμία έτοιμη παραγγελία δεν περιμένει.").waitFor();
-    await modal(cashier).getByRole("button", { name: "Κλείσιμο", exact: true }).click();
   });
 
   // 15,00 € μετρητά (βομβητής 7) + 12,00 € μετρητά (βομβητής 12) · 3,00 € κάρτα (βομβητής 8) + 12,00 € κάρτα (delivery)

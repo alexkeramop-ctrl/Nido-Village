@@ -60,6 +60,5 @@ describe("reports", () => {
     const dash = await todayDashboard();
     expect(dash.openSessions).toBe(1);
     expect(dash.openCents).toBe(4250);
-    expect(dash.pendingKitchen).toBeGreaterThan(0);
   });
 });

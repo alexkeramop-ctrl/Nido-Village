@@ -10,7 +10,6 @@ import { EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, upcomingEvents } from "@/server/s
 import { financeMonth } from "@/server/services/finance";
 import { listIngredients } from "@/server/services/inventory";
 import { listStations } from "@/server/services/printers";
-import { listPickupBoard } from "@/server/services/public-order";
 import { hygieneAlerts } from "@/server/services/hygiene";
 import { bridgeAlerts } from "@/server/printing/bridge";
 import { addDays, todayDashboard } from "@/server/services/reports";
@@ -31,7 +30,7 @@ function greeting() {
 export default async function AdminOverviewPage() {
   const user = await requirePageUser("manager", "admin");
   const isAdmin = user.role === "admin";
-  const [dash, ingredients, stations, events, pickup, hyg, bridge] = await Promise.all([todayDashboard(), listIngredients(), listStations(), upcomingEvents(30, 100), listPickupBoard(), hygieneAlerts(), bridgeAlerts()]);
+  const [dash, ingredients, stations, events, hyg, bridge] = await Promise.all([todayDashboard(), listIngredients(), listStations(), upcomingEvents(30, 100), hygieneAlerts(), bridgeAlerts()]);
   const fin = isAdmin ? await financeMonth(dash.today.slice(0, 7)) : null;
   const cloud = publisherStatus();
   const low = ingredients.filter((i) => i.low);
@@ -89,11 +88,9 @@ export default async function AdminOverviewPage() {
       </header>
 
       {/* Σήμερα */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Tile label="Τζίρος σήμερα" value={eur(s.grossCents)} sub={`${s.sessions} λογαριασμοί · μέση ${eur(s.avgTicketCents)}`} hi />
         <Tile label="Προς πληρωμή" value={String(dash.openSessions)} sub={`${eur(dash.openCents)} περιμένουν στο ταμείο`} accent={dash.openSessions ? "amber" : undefined} href="/cashier" />
-        <Tile label="Κουζίνα & μπαρ" value={String(dash.pendingKitchen)} sub="είδη σε αναμονή" accent={dash.pendingKitchen > 8 ? "rose" : undefined} href="/kds" />
-        <Tile label="Παραλαβές σε αναμονή" value={String(pickup.length)} sub={pickup.length ? `${pickup.filter((p) => p.status === "ready").length} έτοιμες · περιμένουν τον πελάτη` : "καμία σε αναμονή"} href="/pickup" accent={pickup.length ? "amber" : undefined} />
       </div>
 
       {/* Μήνας: έσοδα / έξοδα */}

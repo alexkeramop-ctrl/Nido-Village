@@ -114,9 +114,8 @@ async function lockOpenShiftTx(tx: DbLike, cashSessionId: number) {
 }
 
 /**
- * Ο βομβητής δίνεται σε νέα παραγγελία. Αν τον «κρατά» άλλη σημερινή παραγγελία που δεν έχει παραδοθεί:
- *  - έτοιμη: ο βομβητής γύρισε στο ταμείο, άρα παραδόθηκε· τη σημειώνουμε ως παραδομένη·
- *  - ακόμη ετοιμάζεται: σφάλμα (δύο πελάτες με τον ίδιο βομβητή).
+ * Ο βομβητής δίνεται σε νέα παραγγελία. Χωρίς οθόνη κουζίνας κανείς δεν σημειώνει «έτοιμο», άρα το μόνο σήμα είναι ότι ο
+ * βομβητής γύρισε στο ταμείο: όποια σημερινή παραγγελία τον «κρατούσε» θεωρείται παραδομένη (δεν μπλοκάρει την πώληση).
  */
 async function claimBuzzerTx(tx: DbLike, buzzerNo: number, exceptSessionId: number | null, now: Date) {
   const holders = await tx.query.tableSessions.findMany({
@@ -127,19 +126,15 @@ async function claimBuzzerTx(tx: DbLike, buzzerNo: number, exceptSessionId: numb
       isNull(schema.tableSessions.pickedUpAt),
       exceptSessionId ? ne(schema.tableSessions.id, exceptSessionId) : undefined,
     ),
-    with: { items: { columns: { status: true } } },
+    columns: { id: true },
   });
-  for (const h of holders) {
-    const live = h.items.filter((i) => i.status !== "voided");
-    if (live.some((i) => i.status === "sent" || i.status === "preparing")) {
-      throw new Error(`Ο βομβητής ${buzzerNo} είναι ακόμη σε χρήση (η παραγγελία του ετοιμάζεται). Δώσε άλλον.`);
-    }
-    await tx
-      .update(schema.orderItems)
-      .set({ status: "served", servedAt: now })
-      .where(and(eq(schema.orderItems.sessionId, h.id), eq(schema.orderItems.status, "ready")));
-    await tx.update(schema.tableSessions).set({ pickedUpAt: now }).where(eq(schema.tableSessions.id, h.id));
-  }
+  if (!holders.length) return;
+  const ids = holders.map((h) => h.id);
+  await tx
+    .update(schema.orderItems)
+    .set({ status: "served", servedAt: now })
+    .where(and(inArray(schema.orderItems.sessionId, ids), inArray(schema.orderItems.status, ["sent", "preparing", "ready"])));
+  await tx.update(schema.tableSessions).set({ pickedUpAt: now }).where(inArray(schema.tableSessions.id, ids));
 }
 
 async function saleByClientRef(db: DbLike, clientRef: string): Promise<SaleResult | null> {

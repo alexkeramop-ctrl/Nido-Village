@@ -20,7 +20,6 @@ export default async function AdminQrPage() {
   await requirePageUser("manager", "admin");
   const origin = await publicOrigin();
   const orderUrl = `${origin}/order`;
-  const pickupUrl = `${origin}/pickup`;
   const [qrDataUrl, orders, settings] = await Promise.all([toDataURL(orderUrl, { width: 512, margin: 2 }), listRecentQrOrders(50), getSettings()]);
   return (
     <>
@@ -29,7 +28,6 @@ export default async function AdminQrPage() {
         venueName={settings.venueName}
         ordering={settings.qrOrdering}
         orderUrl={orderUrl}
-        pickupUrl={pickupUrl}
         qrDataUrl={qrDataUrl}
         orders={orders.map((o) => ({
           sessionId: o.sessionId,

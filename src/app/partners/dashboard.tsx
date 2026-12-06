@@ -93,7 +93,7 @@ export function PartnersDashboard({
           sub={`Χθες: ${formatEuro(s.yesterday.grossCents)}`}
           tone={diffVsYesterday >= 0 ? "ok" : "warn"}
         />
-        <Tile label="Ανοιχτά τραπέζια τώρα" value={String(s.live.openSessions)} sub={`${formatEuro(s.live.openCents)} σε εξέλιξη · ${s.live.pendingKitchen} είδη στην κουζίνα`} />
+        <Tile label="Ανοιχτά τραπέζια τώρα" value={String(s.live.openSessions)} sub={`${formatEuro(s.live.openCents)} σε εξέλιξη`} />
         <Tile label="Μήνας μέχρι σήμερα" value={formatEuro(s.mtd.grossCents)} sub={`${s.mtd.sessions} λογαριασμοί · ${s.mtd.covers} άτομα`} />
       </div>
 

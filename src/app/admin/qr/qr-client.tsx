@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, EmptyState, Money } from "@/components/ui";
-import { InfoBox, PageHeader, Section, TableWrap, useActionRunner } from "@/components/admin/common";
+import { PageHeader, Section, TableWrap, useActionRunner } from "@/components/admin/common";
 import { fmtDateTime } from "@/components/admin/format";
 import { QR_STATUS_LABEL, QR_STATUS_TONE } from "@/components/qr/labels";
 import type { PublicOrderStatus } from "@/server/services/public-order";
@@ -36,7 +36,6 @@ export function QrClient({
   venueName,
   ordering,
   orderUrl,
-  pickupUrl,
   qrDataUrl,
   orders,
 }: {
@@ -44,7 +43,6 @@ export function QrClient({
   /** false: το QR δείχνει μόνο το μενού (οι παραγγελίες QR θα ανοίξουν μαζί με online πληρωμή). */
   ordering: boolean;
   orderUrl: string;
-  pickupUrl: string;
   qrDataUrl: string;
   orders: QrOrderRow[];
 }) {
@@ -88,7 +86,7 @@ export function QrClient({
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4">
         <Section title={ordering ? "QR παραγγελίας" : "QR μενού"}>
           <div className="flex flex-col sm:flex-row gap-4 items-start">
             {/* eslint-disable-next-line @next/next/no-img-element -- data URL, δεν χρειάζεται βελτιστοποίηση */}
@@ -114,26 +112,6 @@ export function QrClient({
           </div>
         </Section>
 
-        <Section title="Οθόνη παραλαβών">
-          <div className="space-y-3">
-            <div>
-              <div className="label">Σύνδεσμος πίνακα</div>
-              <code className="block break-all rounded-lg bg-surface-3 px-3 py-2 text-sm">{pickupUrl}</code>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-secondary btn-sm" onClick={() => copy(pickupUrl)}>
-                {copied === pickupUrl ? "✓ Αντιγράφηκε" : "Αντιγραφή"}
-              </button>
-              <Link href="/pickup" target="_blank" className="btn-secondary btn-sm">
-                Άνοιγμα πίνακα ↗
-              </Link>
-            </div>
-            <InfoBox>
-              Άνοιξέ τον σε μια οθόνη ή TV στο ταμείο (πλήρης οθόνη με F11). Δείχνει τους κωδικούς που ετοιμάζονται και όσους είναι έτοιμοι για παραλαβή, χωρίς σύνδεση χρήστη, και
-              ανανεώνεται αυτόματα.
-            </InfoBox>
-          </div>
-        </Section>
       </div>
 
       <Section title="Καρτέλα για το τραπέζι / ταμείο" actions={<span className="text-xs text-ink-3">Προεπισκόπηση εκτύπωσης · «Εκτύπωση» τυπώνει μόνο αυτό</span>}>
