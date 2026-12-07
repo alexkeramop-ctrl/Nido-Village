@@ -10,7 +10,10 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
   { title: null, items: [{ href: "/admin", label: "Επισκόπηση", icon: "🏠" }] },
   {
     title: "Καθημερινά",
-    items: [{ href: "/pda/hygiene", label: "Υγιεινή & HACCP", icon: "🧼" }],
+    items: [
+      { href: "/pda/schedule", label: "Πρόγραμμα προσωπικού", icon: "🗓️" },
+      { href: "/pda/hygiene", label: "Υγιεινή & HACCP", icon: "🧼" },
+    ],
   },
   {
     title: "Πελάτες",

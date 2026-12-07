@@ -394,7 +394,7 @@ export function TodayBoard({ board, base, canManage }: { board: Board; base: str
         <span className="text-xs text-ink-3 basis-full">Ο κωδικός ταμείου είναι κοινός: γράψε το όνομά σου για να φαίνεται στο αρχείο ποιος μέτρησε.</span>
       </div>
 
-      {(missing > 0 || late > 0 || out > 0 || board.docAlerts.length > 0 || board.missingDocs.length > 0) && (
+      {(missing > 0 || late > 0 || out > 0) && (
         <div className="space-y-1.5" role="status">
           {out > 0 && <div className="rounded-xl bg-danger-soft text-danger px-3 py-2 text-sm font-semibold">🔴 {out === 1 ? "1 ψυγείο είναι" : `${out} ψυγεία είναι`} εκτός ορίων: ξαναμέτρησε μετά τη διορθωτική ενέργεια.</div>}
           {late > 0 && (
@@ -403,19 +403,6 @@ export function TodayBoard({ board, base, canManage }: { board: Board; base: str
             </div>
           )}
           {missing > 0 && <div className="rounded-xl bg-warn-soft text-warn px-3 py-2 text-sm font-medium">🌡️ Ώρα για μέτρηση: {missing === 1 ? "1 ψυγείο" : `${missing} ψυγεία`}.</div>}
-          {(board.docAlerts.length > 0 || board.missingDocs.length > 0) && (
-            <Link href={`${base}?t=docs`} className="block rounded-xl bg-warn-soft text-warn px-3 py-2 text-sm font-medium underline-offset-2 hover:underline">
-              📁 Φάκελος υγειονομικού:{" "}
-              {[
-                board.docAlerts.filter((d) => d.status === "expired").length ? `${board.docAlerts.filter((d) => d.status === "expired").length} έγγραφα έληξαν` : null,
-                board.docAlerts.filter((d) => d.status === "soon").length ? `${board.docAlerts.filter((d) => d.status === "soon").length} λήγουν σύντομα` : null,
-                board.missingDocs.length ? `λείπουν ${board.missingDocs.length === 1 ? "1 έγγραφο" : `${board.missingDocs.length} έγγραφα`}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}{" "}
-              →
-            </Link>
-          )}
         </div>
       )}
 

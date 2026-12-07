@@ -3,7 +3,6 @@ import { seeded, employeeByName } from "./helpers";
 import { defaultExpiry, docStatus, parseTemp, taskDue, weekStart, withinLimits, TEMPLATE_TASKS, TEMPLATE_UNITS } from "@/lib/hygiene";
 import {
   ensureHygieneInstalled,
-  hygieneAlerts,
   hygieneReminder,
   listDocs,
   listLogs,
@@ -181,8 +180,6 @@ describe("υγιεινή: καταγραφές", () => {
     expect(missing).not.toContain("health");
     expect(missing).toEqual(expect.arrayContaining(["pest", "water", "license"]));
     await expect(upsertDoc({ kind: "pest", issuedOn: "2026-01-10", expiresOn: "2025-01-10" }, manager)).rejects.toThrow(/μετά/);
-    const alerts = await hygieneAlerts();
-    expect(alerts.docs).toBeGreaterThan(0);
   });
 });
 

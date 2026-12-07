@@ -993,3 +993,37 @@ export const financeEntriesRelations = relations(financeEntries, ({ one }) => ({
   supplier: one(suppliers, { fields: [financeEntries.supplierId], references: [suppliers.id] }),
   event: one(events, { fields: [financeEntries.eventId], references: [events.id] }),
 }));
+
+/* ------------------------------------------------------------------ */
+/* Πρόγραμμα προσωπικού (βάρδιες εργασίας)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Βάρδια εργασίας: ποιος, ποια ημέρα, από–έως, πού. Εσωτερικό πρόγραμμα του καταστήματος· το επίσημο ωράριο
+ * δηλώνεται στο ΕΡΓΑΝΗ ΙΙ (ψηφιακή κάρτα εργασίας).
+ */
+export const workShifts = pgTable(
+  "work_shifts",
+  {
+    id: serial().primaryKey(),
+    employeeId: integer()
+      .notNull()
+      .references(() => employees.id),
+    /** Ημέρα έναρξης (YYYY-MM-DD, ώρα Αθήνας). */
+    day: text().notNull(),
+    /** HH:MM· λήξη ≤ έναρξη σημαίνει ότι η βάρδια τελειώνει την επόμενη ημέρα (π.χ. 18:00–02:00). */
+    startTime: text().notNull(),
+    endTime: text().notNull(),
+    /** Θέση: Μπαρ 1, Κουζίνα, Ταμείο 2, Πάρκο… */
+    position: text(),
+    note: text(),
+    createdBy: integer().references(() => employees.id),
+    createdAt: ts().notNull().defaultNow(),
+    updatedAt: ts().notNull().defaultNow(),
+  },
+  (t) => [index("work_shifts_day_idx").on(t.day), index("work_shifts_employee_idx").on(t.employeeId, t.day)],
+);
+
+export const workShiftsRelations = relations(workShifts, ({ one }) => ({
+  employee: one(employees, { fields: [workShifts.employeeId], references: [employees.id] }),
+}));

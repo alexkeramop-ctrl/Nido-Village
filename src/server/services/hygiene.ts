@@ -432,8 +432,6 @@ export type TodayBoard = {
   })[];
   tasks: (HygieneTask & { due: boolean; lastAt: string | null })[];
   other: LogRow[];
-  docAlerts: HygieneDoc[];
-  missingDocs: DocKind[];
 };
 
 type Reading = { id: number; at: string; valueC: number; ok: boolean; note: string | null; by: string; employeeId: number };
@@ -457,7 +455,7 @@ export async function todayBoard(today = todayAthens(), now = new Date()): Promi
   const start = athensDayStart(today);
   const end = athensDayStart(addDays(today, 1));
   const earliest = [periodStart("weekly", today), periodStart("monthly", today)].sort()[0];
-  const [units, tasks, todays, lastTasks, docs] = await Promise.all([
+  const [units, tasks, todays, lastTasks] = await Promise.all([
     listUnits(),
     listTasks(),
     db.query.hygieneLogs.findMany({
@@ -470,7 +468,6 @@ export async function todayBoard(today = todayAthens(), now = new Date()): Promi
       .from(schema.hygieneLogs)
       .where(and(eq(schema.hygieneLogs.kind, "task"), isNull(schema.hygieneLogs.voidedAt), gte(schema.hygieneLogs.createdAt, athensDayStart(earliest))))
       .groupBy(schema.hygieneLogs.taskId),
-    listDocs(today),
   ]);
   const byName = (r: (typeof todays)[number]) => (r.details?.signedBy ? r.details.signedBy : (r.employee?.name ?? "–"));
   const lastByTask = new Map(lastTasks.filter((r) => r.taskId != null).map((r) => [r.taskId as number, r.last]));
@@ -492,19 +489,16 @@ export async function todayBoard(today = todayAthens(), now = new Date()): Promi
       return { ...t, lastAt: last?.toISOString() ?? null, due: taskDue(t.frequency, last ? todayAthens(last) : null, today) };
     }),
     other,
-    docAlerts: docs.filter((d) => d.status === "expired" || d.status === "soon"),
-    missingDocs: missingDocKinds(docs),
   };
 }
 
-/** Σύνοψη για ειδοποιήσεις (π.χ. αρχική διαχείρισης): ψυγεία χωρίς μέτρηση, εκτός ορίων, έγγραφα που λήγουν. */
+/** Σύνοψη για ειδοποιήσεις (π.χ. αρχική διαχείρισης): ψυγεία χωρίς μέτρηση, εκτός ορίων, καθαρισμοί της ημέρας. */
 export async function hygieneAlerts(today = todayAthens()) {
   const b = await todayBoard(today);
   return {
     missing: b.units.filter((u) => u.alert === "late" || u.alert === "due").length,
     out: b.units.filter((u) => u.alert === "out").length,
     tasksDue: b.tasks.filter((t) => t.due && t.frequency === "daily").length,
-    docs: b.docAlerts.length + b.missingDocs.length,
   };
 }
 

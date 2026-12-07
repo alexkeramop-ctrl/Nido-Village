@@ -10,6 +10,8 @@ const NAV: { href: string; label: string; roles: string[] }[] = [
   { href: "/pda/calendar", label: "Ημερολόγιο", roles: ["kitchen", "waiter", "cashier"] },
   // Υγιεινή (θερμοκρασίες, καθαριότητα): μία σελίδα για όλους· ο υπεύθυνος βλέπει και τις Ρυθμίσεις.
   { href: "/pda/hygiene", label: "Υγιεινή", roles: ["kitchen", "waiter", "cashier", "manager", "admin"] },
+  // Πρόγραμμα προσωπικού (βάρδιες): όλοι βλέπουν· ο υπεύθυνος το φτιάχνει.
+  { href: "/pda/schedule", label: "Πρόγραμμα", roles: ["kitchen", "waiter", "cashier", "manager", "admin"] },
   { href: "/admin", label: "Διαχείριση", roles: ["manager", "admin"] },
 ];
 

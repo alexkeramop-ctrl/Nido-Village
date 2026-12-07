@@ -6,7 +6,8 @@
 //  6. Βομβητής: ΕΤΟΙΜΟ στην κουζίνα, οθόνη παραλαβών, «Παραδόθηκε» από κουζίνα και ταμείο
 //  7. QR μενού (μόνο μενού, χωρίς παραγγελία) · πώληση ταμείου με βομβητή 12 → κουζίνα → πίνακας παραλαβών → παράδοση
 //  8. Κλείσιμο ταμείου με έλλειμμα και έλεγχος των ποσών, αναφορά /admin/registers
-//  8β. Υγιεινή: προεγκατεστημένα ψυγεία, μέτρηση με ένα πάτημα και αναίρεση, διορθωτική ενέργεια, καθαρισμός, παραλαβή, αρχείο, φάκελος
+//  8β. Υγιεινή: προεγκατεστημένα ψυγεία, μέτρηση με ένα πάτημα και αναίρεση, διορθωτική ενέργεια, καθαρισμός, παραλαβή, αρχείο
+//  8γ. Πρόγραμμα προσωπικού: ο υπεύθυνος βάζει βάρδια, ο ταμίας τη βλέπει στις «βάρδιές μου»
 //  9. Όλες οι σελίδες της Διαχείρισης, QR, PIN προσωπικού, dashboard συνεταίρων
 // Σε κάθε σελίδα: pageerror, console error, HTTP ≥ 500 και μηνύματα σφάλματος του Next μετρούν ως αποτυχία.
 //
@@ -458,7 +459,7 @@ try {
     await shot(admin, "admin-registers");
   });
 
-  await step("Υγιεινή: προεγκατεστημένα ψυγεία, ένα πάτημα, αναίρεση, καθαριότητα/παραλαβή, αρχείο και φάκελος", async () => {
+  await step("Υγιεινή: προεγκατεστημένα ψυγεία, ένα πάτημα, αναίρεση, καθαριότητα/παραλαβή, αρχείο", async () => {
     // Διαχείριση: τα ψυγεία και το πρόγραμμα είναι ήδη εκεί (προεγκατάσταση)· νέο ψυγείο με ένα πάτημα.
     await visit(admin, "/pda/hygiene");
     await admin.getByTestId("hyg-unit").filter({ hasText: "Ψυγείο 1" }).waitFor();
@@ -514,12 +515,9 @@ try {
     await m.getByTestId("hyg-other-save").click();
     await expectToast(waiter, "Παραλαβή Γαλακτοκομικά Θέρμης ✓", "υγιεινή: παραλαβή");
     await shot(waiter, "hygiene-today-phone");
-    await waiter.getByTestId("hyg-tab-guide").click();
-    await waiter.getByText("Ο φάκελος: τα 6 αρχεία").waitFor();
-    await checkNoError(waiter, "/pda/hygiene?t=guide");
-    await shot(waiter, "hygiene-guide-phone");
+    check((await waiter.getByTestId("hyg-tab-guide").count()) === 0 && (await waiter.getByTestId("hyg-tab-docs").count()) === 0, "υγιεινή: φαίνονται ακόμη «Οδηγίες»/«Φάκελος»");
 
-    // Διαχείριση: αρχείο (με υπογραφή και διορθωτική ενέργεια), ακύρωση λάθους, φάκελος
+    // Διαχείριση: αρχείο (με υπογραφή και διορθωτική ενέργεια), ακύρωση λάθους
     await visit(admin, "/pda/hygiene?t=log");
     const rows = admin.getByTestId("hyg-log-row");
     await waitText(rows.filter({ hasText: "Καταψύκτης 1" }), ["Μεταφορά τροφίμων σε άλλο ψυγείο", "Μαρία"], "υγιεινή: το αρχείο δεν δείχνει διορθωτική ενέργεια/υπογραφή");
@@ -530,17 +528,29 @@ try {
     await expectToast(admin, "Η καταγραφή ακυρώθηκε", "υγιεινή: ακύρωση");
     await waitText(rows.filter({ hasText: "Ψυγείο 2" }), "Ακυρώθηκε: Δοκιμή ακύρωσης", "υγιεινή: η ακύρωση δεν φαίνεται στο αρχείο");
     await shot(admin, "hygiene-log");
-    await visit(admin, "/pda/hygiene?t=docs");
-    await admin.getByTestId("hyg-doc-add-health").click();
-    await modal(admin).getByTestId("hyg-doc-person").fill("Μαρία Παπαδοπούλου");
-    // Χωρίς ημερομηνία έκδοσης δεν αποθηκεύεται (η λήξη 5 ετών βγαίνει από αυτήν).
-    await modal(admin).getByRole("button", { name: "Αποθήκευση" }).click();
-    await expectToast(admin, "Βάλε ημερομηνία έκδοσης", "υγιεινή: πιστοποιητικό χωρίς ημερομηνία");
-    await modal(admin).getByLabel("Ημερομηνία έκδοσης").check();
-    await modal(admin).getByRole("button", { name: "Αποθήκευση" }).click();
-    await expectToast(admin, "Αποθηκεύτηκε", "υγιεινή: έγγραφο");
-    await waitText(admin.getByTestId("hyg-doc").filter({ hasText: "Μαρία Παπαδοπούλου" }), ["Σε ισχύ", "Λήξη"], "υγιεινή: το πιστοποιητικό δεν πήρε λήξη 5 ετών");
-    await shot(admin, "hygiene-docs");
+  });
+
+  await step("Πρόγραμμα προσωπικού: βάρδια από τον υπεύθυνο, ο ταμίας τη βλέπει", async () => {
+    await visit(admin, "/pda/schedule");
+    const grid = admin.getByTestId("schedule-grid");
+    await grid.waitFor();
+    await admin.getByRole("button", { name: /^Νέα βάρδια: Νίκος, / }).first().click();
+    const m = modal(admin);
+    await m.getByRole("button", { name: /^Απόγευμα/ }).click();
+    await waitText(m.getByTestId("shift-duration"), ["8ω", "επόμενη ημέρα"], "πρόγραμμα: λάθος διάρκεια νυχτερινής βάρδιας");
+    await m.getByTestId("shift-position").fill("Μπαρ 1");
+    await m.getByTestId("shift-save").click();
+    await expectToast(admin, "Η βάρδια μπήκε στο πρόγραμμα", "πρόγραμμα: νέα βάρδια");
+    await waitText(grid, ["17:00–01:00", "Μπαρ 1", "8ω"], "πρόγραμμα: η βάρδια δεν φαίνεται στον πίνακα");
+    await shot(admin, "schedule-admin");
+    await checkNoError(admin, "/pda/schedule");
+
+    await visit(cashier, "/pda/schedule");
+    await cashier.getByTestId("schedule-grid").waitFor();
+    check((await cashier.getByRole("button", { name: /^Νέα βάρδια/ }).count()) === 0, "πρόγραμμα: ο ταμίας μπορεί να προσθέσει βάρδια");
+    check((await text(cashier.getByTestId("schedule-grid"))).includes("17:00–01:00"), "πρόγραμμα: ο ταμίας δεν βλέπει το πρόγραμμα");
+    await shot(cashier, "schedule-cashier");
+    await visit(cashier, "/cashier");
   });
 
   await step("Διαχείριση: όλες οι σελίδες", async () => {

@@ -2,30 +2,26 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/server/auth";
 import { hasRole } from "@/server/auth";
-import { listDocs, listLogs, listTasks, listUnits, missingDocKinds, todayBoard } from "@/server/services/hygiene";
+import { listLogs, listTasks, listUnits, todayBoard } from "@/server/services/hygiene";
 import { addDays, todayAthens } from "@/server/services/reports";
 import { LOG_KINDS, type LogKind } from "@/lib/hygiene";
 import { TodayBoard } from "./today-board";
 import { ArchiveView } from "./archive-view";
-import { DocsView } from "./docs-view";
 import { SetupView } from "./setup-view";
-import { HygieneGuide } from "./guide";
 
-type Tab = "today" | "log" | "docs" | "setup" | "guide";
+type Tab = "today" | "log" | "setup";
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const LIMIT = 3000;
 
-/** Καρτέλα «Υγιεινή»: Σήμερα · Αρχείο · Φάκελος · Ρυθμίσεις (υπεύθυνος) · Οδηγίες. Κοινή για προσωπικό και διαχείριση. */
+/** Καρτέλα «Υγιεινή»: Σήμερα · Αρχείο · Ρυθμίσεις (υπεύθυνος). Κοινή για προσωπικό και διαχείριση. */
 export async function HygieneScreen({ user, sp, base }: { user: SessionUser; sp: Params; base: string }) {
   const canManage = hasRole(user, "manager", "admin");
   const tabs: { key: Tab; label: string }[] = [
     { key: "today", label: "Σήμερα" },
     { key: "log", label: "Αρχείο" },
-    { key: "docs", label: "Φάκελος" },
     ...(canManage ? [{ key: "setup" as Tab, label: "Ρυθμίσεις" }] : []),
-    { key: "guide", label: "Οδηγίες" },
   ];
   const t = one(sp.t);
   const tab: Tab = tabs.some((x) => x.key === t) ? (t as Tab) : "today";
@@ -43,14 +39,9 @@ export async function HygieneScreen({ user, sp, base }: { user: SessionUser; sp:
     const kind = k && k in LOG_KINDS ? (k as LogKind) : null;
     const rows = await listLogs({ from, to, kind }, LIMIT);
     body = <ArchiveView rows={rows} from={from} to={to} kind={kind} base={base} canVoid={canManage} truncated={rows.length >= LIMIT} />;
-  } else if (tab === "docs") {
-    const docs = await listDocs(today, canManage);
-    body = <DocsView docs={canManage ? docs : docs.filter((d) => d.active)} missing={missingDocKinds(docs)} canEdit={canManage} />;
-  } else if (tab === "setup") {
+  } else {
     const [units, tasks] = await Promise.all([listUnits(true), listTasks(true)]);
     body = <SetupView units={units} tasks={tasks} />;
-  } else {
-    body = <HygieneGuide />;
   }
 
   return (

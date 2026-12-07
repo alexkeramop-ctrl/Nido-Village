@@ -113,6 +113,13 @@
       "when": 1796552493153,
       "tag": "0015_plastic_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796661300256,
+      "tag": "0016_work_shifts",
+      "breakpoints": true
     }
   ]
 }

@@ -264,10 +264,10 @@ export default async function AdminOverviewPage() {
             href="/admin/settings"
           />
           <Status
-            ok={!hyg.missing && !hyg.out && !hyg.docs}
+            ok={!hyg.missing && !hyg.out}
             label="Υγιεινή & HACCP"
             detail={
-              [hyg.out ? `${hyg.out} εκτός ορίων` : null, hyg.missing ? `${hyg.missing} ψυγεία χωρίς μέτρηση σήμερα` : null, hyg.docs ? `${hyg.docs} θέματα φακέλου` : null, hyg.tasksDue ? `${hyg.tasksDue} καθαρισμοί σήμερα` : null]
+              [hyg.out ? `${hyg.out} εκτός ορίων` : null, hyg.missing ? `${hyg.missing} ψυγεία χωρίς μέτρηση σήμερα` : null, hyg.tasksDue ? `${hyg.tasksDue} καθαρισμοί σήμερα` : null]
                 .filter(Boolean)
                 .join(" · ") || "Όλα καταγεγραμμένα"
             }
