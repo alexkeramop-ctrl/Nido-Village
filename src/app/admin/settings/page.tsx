@@ -15,6 +15,8 @@ import { WrappSection } from "./wrapp-section";
 import { IrisSection } from "./iris-section";
 import { AreasSection } from "./areas-section";
 import { TillCodesSection } from "./till-codes-section";
+import { TestSalesSection } from "./test-sales-section";
+import { testSalesSummary } from "@/server/services/test-sales";
 import { wrappSetupStatus } from "@/server/fiscal/wrapp";
 import { getWrappSettings, listRecentReceipts } from "@/server/services/fiscal";
 
@@ -22,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await requirePageUser("admin");
-  const [settings, vatRates, registers, areas, stations, wrapp, receipts, categories] = await Promise.all([
+  const [settings, vatRates, registers, areas, stations, wrapp, receipts, categories, testSales] = await Promise.all([
     getSettings(),
     listVatRates(),
     listRegisters(true),
@@ -31,6 +33,7 @@ export default async function SettingsPage() {
     getWrappSettings(),
     listRecentReceipts(30),
     listCategories(),
+    testSalesSummary(),
   ]);
   const stationName = new Map(stations.map((st) => [st.id, st.name]));
   const areaOptions = areas.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, barName: a.barStationId ? (stationName.get(a.barStationId) ?? null) : null }));
@@ -88,6 +91,7 @@ export default async function SettingsPage() {
             </InfoBox>
           </div>
         </Section>
+        <TestSalesSection summary={testSales} />
         <Section title="Φορολογικό">
           <div className="space-y-3 text-sm">
             <div className="flex items-center gap-2">

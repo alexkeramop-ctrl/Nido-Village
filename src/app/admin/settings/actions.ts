@@ -180,3 +180,23 @@ export async function setupTillCodesAction() {
     return r;
   });
 }
+
+/** Τι δοκιμαστικές πωλήσεις υπάρχουν (πριν από τη διαγραφή). */
+export async function testSalesSummaryAction() {
+  return run(async () => {
+    await requireRole("admin");
+    const { testSalesSummary } = await import("@/server/services/test-sales");
+    return testSalesSummary();
+  });
+}
+
+/** Διαγραφή ΟΛΩΝ των δοκιμαστικών πωλήσεων (μόνο διαχειριστής, μόνο χωρίς Wrapp σε κανονική λειτουργία). */
+export async function wipeTestSalesAction(confirm: string) {
+  return run(async () => {
+    const me = await requireRole("admin");
+    const { wipeTestSales } = await import("@/server/services/test-sales");
+    const r = await wipeTestSales(me.id, String(confirm ?? ""));
+    for (const p of ["/admin", "/admin/reports", "/admin/registers", "/admin/finance", "/admin/customers", "/admin/inventory", "/admin/settings", "/cashier"]) revalidatePath(p);
+    return r;
+  });
+}
